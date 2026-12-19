@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  dotnet:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            6.0.x
+            7.0.x
+            8.0.x
+            9.0.x
+            10.0.x
+            11.0.x
+      - run: dotnet build Collatrix.slnx -c Release
+      - name: Test each .NET target
+        run: |
+          for target in net6.0 net7.0 net8.0 net9.0 net10.0 net11.0; do
+            dotnet run --project tests/Collatrix.Tests -c Release -f $target --no-build
+          done
+
+  # The .NET Framework builds run only on Windows.
+  framework:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - run: dotnet build Collatrix.slnx -c Release
+      - name: Test each .NET Framework target
+        shell: bash
+        run: |
+          set -e
+          for target in net462 net472 net48; do
+            tests/Collatrix.Tests/bin/Release/$target/Collatrix.Tests.exe
+          done
