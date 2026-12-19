@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>$(AllFrameworks)</TargetFrameworks>
+    <RootNamespace>Collatrix.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Collatrix/Collatrix.csproj" />
+    <Compile Include="../../tools/Collatrix.TableTool/TableCommands.cs" Link="TableCommands.cs" />
+  </ItemGroup>
+</Project>
