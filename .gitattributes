@@ -1,0 +1,5 @@
+* text=auto
+*.cs text eol=lf
+*.md text eol=lf
+# The data files are read byte for byte by the tests.
+spec/data/** -text
