@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>$(AllFrameworks)</TargetFrameworks>
+    <AssemblyName>Collatrix</AssemblyName>
+    <RootNamespace>Collatrix</RootNamespace>
+    <Version>0.1.0</Version>
+    <Description>A table-driven collation engine: every collation rule comes from a data table.</Description>
+    <PackageLicenseExpression>MPL-2.0</PackageLicenseExpression>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- For SkipLocalsInit on the stack buffers of the compare path; there is no pointer code. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(TargetFrameworkIdentifier)' == '.NETCoreApp'">
+    <IsAotCompatible Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(TargetFrameworkIdentifier)' == '.NETFramework'">
+    <PackageReference Include="System.Memory" Version="4.5.5" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../../spec/data/unicode/ucd-norm.txt" LogicalName="ucd-norm.txt" />
+  </ItemGroup>
+</Project>

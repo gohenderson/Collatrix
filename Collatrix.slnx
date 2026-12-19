@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="src/Collatrix/Collatrix.csproj" />
+  <Project Path="tools/Collatrix.TableTool/Collatrix.TableTool.csproj" />
+  <Project Path="tests/Collatrix.Tests/Collatrix.Tests.csproj" />
+  <Project Path="bench/Collatrix.Benchmark/Collatrix.Benchmark.csproj" />
+</Solution>
