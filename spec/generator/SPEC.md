@@ -1,6 +1,6 @@
 # Collation table generator: functional specification
 
-Version 1.1, 2026-12-19. This document is the behavioural specification for a *table generator*:
+Version 1.2, 2026-12-20. This document is the behavioural specification for a *table generator*:
 a program that observes how an existing collator orders strings and writes tables that the
 table-driven collation engine loads. The engine and its table format are specified in
 `spec/SPEC.md` (the *engine specification*, version 1.0, cited below as ENGINE with its section
@@ -182,6 +182,7 @@ config ID
   seeds PATH
   corpus PATH
   anchors HEX HEX
+  primary-width 16 | 32
 end
 ```
 
@@ -208,6 +209,8 @@ end
 * `anchors` (default `0061 0062`): two code points used as plain base letters in probes
   (section 5.2). They must be in the repertoire, have a primary of their own and take part in no
   contraction; the generator checks this and reports a configuration whose anchors fail.
+* `primary-width` (default: section 6.2) forces the width of the table's primaries. A
+  configuration with a `base` always has its base's width, and may not set it.
 
 An unknown key, a missing required key, a repeated key, a `base` that is not an earlier `ID`, or a
 file that cannot be read is an error before any probe is made.
@@ -401,11 +404,15 @@ first level 1, and `y` has first level 1 or 2, in blocks with at most `P` code p
 repertoire (an option, default 2,000); every sequence in the `seeds` file; and the pairs marked in
 5.2.
 
-**Test.** For a candidate `s`, take from the model (with contractions found so far) the strings the
-model orders immediately below `s`, equal to it at levels 1 to 3, and immediately above it, among
-`s`'s own neighbours: `s` with its last code point replaced by the representatives of the
-neighbouring classes at each level. Probe `rel` of `s` against each. If any relation differs from
-the model's, `s` is a contraction.
+**Test.** Let `i` be the least completely ignorable code point of combining class 0 (5.2). For a
+candidate `s = s' y`, where `y` is its last code point, probe `rel(s, s' i y)` at the configuration's
+`verify` level. The ignorable code point keeps `y` from joining `s'`, and changes nothing else, so a
+relation other than `=` (or only `<I`/`>I`) means `s` is a contraction. A host that has no
+completely ignorable code point of class 0 uses this test instead: take from the model (with
+contractions found so far) the strings it orders immediately below and immediately above `s` at
+each level, made by replacing `y` with the representatives of the neighbouring classes, and probe
+`rel` of `s` against each; never compare `s` with itself. If any relation differs from the
+model's, `s` is a contraction. The report says which test was used.
 
 **Model.** A contraction is modelled as a single would be, treating `s` as one unit: its primaries
 by 5.4 against the atoms, its lower weights by 5.6, with the concatenation of its parts as the
@@ -437,8 +444,12 @@ following code point. For each candidate, the set `F` of followers is the atoms 
 `rel(c y, y c)` `≡3`, probed for the representative of every atom.
 
 If every candidate has the same `F`, the table has `@reorder-prevowels P ; F` with `P` the
-candidates (ENGINE 4.1), with `F` left out when it is every code point not in `P`. If they differ,
-the report lists them and the configuration is not conforming.
+candidates (ENGINE 4.1), with `F` left out when it is every code point not in `P`. The engine
+allows only one such rule per table, so when the candidates' sets differ (pre-vowels of several
+scripts, each reordering only before its own consonants), the table has no
+`@reorder-prevowels`, and each pair `c y`, for `c` a candidate and `y` in its `F`, is written as a
+contraction whose CEs are `y`'s followed by `c`'s, modelled and checked as in 5.7. (UCA's own table
+writes its pre-vowels this way.) The report gives the number of such pairs.
 
 ### 5.9 Variable elements
 
@@ -459,13 +470,14 @@ treats a primary-ignorable CE after a variable one as ignorable. The oracle of t
 
 ### 5.10 Directives the generator does not write
 
-The generator writes no `@case-first`, `@reorder-leads`, `@position`, `@implicitweights`,
-`@han-core` or `@han-other`. What those express, it expresses in the weights it chooses. `@levels`
-is always 3.
+The generator writes no `@case-first`, `@reorder-leads`, `@position`, `@han-core` or
+`@han-other`. What those express, it expresses in the weights it chooses. It writes
+`@implicitweights` only for the implicit ranges of 6.4. `@levels` is always 3.
 
 ### 5.11 Code points outside the repertoire
 
-The table has `@unmapped uca BASE` with a base above every primary the table uses (section 6.2),
+The table has `@unmapped uca BASE` with a base above every primary the table uses (section 6.2,
+and above the bases of 6.4),
 so that the engine orders code points outside the repertoire after all mapped ones, by code point,
 with the implicit weights of ENGINE 4.5. The generator checks a sample of them (an option, default
 1,000, drawn by a fixed rule from each plane that has code points outside the repertoire): their
@@ -486,21 +498,43 @@ there, the one whose defining string has the lesser code point sequence. A varia
 string is the representative of the strings that introduced it. The result depends only on the
 probe results, never on hash order, thread timing or memory addresses.
 
+**Merging what no probe tells apart (must).** Before the order is made total, two variables of one
+level are merged into one when no fact orders them, directly or through others, and every other
+variable that the facts order against one of them is ordered the same way against the other: they
+have the same variables below them and the same above them, in the closure of the facts. Merging
+is repeated until no pair qualifies. A merged variable's defining string is the least of the two.
+
+This matters for the size of sort keys. Section 5.6 gives most letters a level-2 and a level-3
+variable of their own, and the probes then place almost all of them exactly where the common
+variables are. Without merging, each becomes a weight of its own, a level needs more than 16 bits,
+and every key grows. Merging cannot change any order the host showed, because merged variables
+have no fact between them and the same facts towards everything else; the checks of section 9
+cover the rest.
+
 ### 6.2 Values
 
 For a configuration without a base, the `i`-th variable of a level (from 0) gets the value
-`START + i × STEP`:
+`START + i × STEP`. Each level is 16 bits wide when its values fit, and 32 bits otherwise:
 
-| Level | START | STEP | Width |
-|---|---|---|---|
-| 1 | 00100000 | 100 | 32 bits |
-| 2 | 0010 | 10 | 16 bits while it fits, else 32 |
-| 3 | 0004 | 4 | 16 bits while it fits, else 32 |
+| Level | 16 bits: START, STEP, limit | 32 bits: START, STEP, limit |
+|---|---|---|
+| 1 | 0100, 2, below `FBC0` | 00100000, 100, below `FBC00000` |
+| 2 | 0010, 10, `FFFF` | 00100000, 100, `FFFFFFFF` |
+| 3 | 0004, 4, `FFFF` | 00100000, 100, `FFFFFFFF` |
 
-The common variables of levels 2 and 3 take their place in the order like any other. The unmapped
-base of 5.11 is `FBC00000`; a model whose greatest primary would reach it is an error, listed in the
-report. A level whose values would not fit in 32 bits with its STEP uses the largest STEP that fits,
-and the report says so.
+A level uses 16 bits when every value fits below its limit with the 16-bit STEP; otherwise it uses
+the largest 16-bit STEP that fits, down to 1; and only when even STEP 1 does not fit, 32 bits. A
+smaller STEP leaves less room for 6.3, which the report shows. `primary-width` in the run file
+overrides the choice for level 1. With 16-bit primaries, the unmapped base of 5.11 is `FBC0`; with
+32-bit primaries it is `FBC00000`.
+
+**Common weights.** When the table has implicit ranges (6.4), the engine gives their code points
+the fixed lower weights `20` and `2` (ENGINE 4.5), so the common variables of levels 2 and 3 must
+have exactly those values. (Code points outside the repertoire get the same fixed weights from
+the unmapped rule; 5.11 covers them.) The
+variables below a common variable then get the values below it, evenly spaced from 1, and those
+above it start one STEP above it. If more variables lie below a common variable than its value
+leaves room for, the table has no implicit ranges (6.4), and the report says so.
 
 The gaps leave room for 6.3.
 
@@ -517,6 +551,39 @@ says so.
 
 So a configuration that differs from its base in a few places gets a table that differs in a few
 mappings, and its delta (7.3) is small.
+
+### 6.4 Implicit ranges
+
+Large scripts (Han, for one) often sort in code point order, each code point with a primary of its
+own and the common lower weights. Mapping each of them explicitly costs table
+size and, by taking up primary values, pushes the primaries past 16 bits. The engine's implicit
+weights (ENGINE 4.5) give exactly that order without a mapping, so the generator uses them where
+the host's order allows.
+
+**Runs.** An atom *qualifies* when it is a class of one code point; it is not a hidden atom; no
+expansion, contraction or pre-vowel uses its primary; its lower variables are the common ones
+(after merging, 6.1); and it is not variable (5.9). A *run* is a maximal sequence of qualifying
+atoms that are consecutive in the primary order and whose code points increase. Split each run
+again wherever a code point is `8000` or more above the first code point of the current part.
+
+**Parts.** A part with at least 256 code points (an option) is *implicit*. It takes the place of its
+atoms in the primary order as one primary variable, numbered by 6.2 like any other, and that value
+is its base. It is written as one `@implicitweights A..B; BASE` line for each maximal interval of
+consecutive code points in it, in ascending order of `A`, and its code points get no mapping line.
+The engine then gives each code point `[BASE.20.2][(cp − first) | 8000]` (ENGINE 4.5), with `first`
+the part's first code point, which orders the part's code points by code point, in the part's
+place. A smaller part is mapped explicitly, atom by atom.
+
+Implicit parts may be anywhere in the primary order, not only at the top: in DUCET the replacement
+character sorts above all of Han, and that does not stop Han from being implicit. The trailing CE's
+primary is only ever compared with another trailing CE of the same part, because the two strings'
+leading CEs are equal there.
+
+**Conditions.** The common weights of 6.2 must hold; if they do not, no part is implicit. An
+interval contains only code points of the part, so no code point outside the repertoire falls into
+an `@implicitweights` range. The checks of section 9 cover the result like any other table.
+
+The report gives the number of parts, of `@implicitweights` lines and of code points left to them.
 
 ## 7. Writing tables
 
@@ -686,7 +753,9 @@ test fixture: it knows nothing a real adapter does not.
   `lhs` of every contraction in that file. The generated table, loaded into the engine, must pass
   both conformance files of ENGINE 8.1 completely, and its report must show no disagreement. The
   report of the same run without `seeds` is kept and its contraction counts stated in the results
-  (informative).
+  (informative). The generated table's primaries are 16 bits wide, Han is covered by implicit ranges
+  (6.4), and on the engine benchmark's word list its sort keys at default settings average no more
+  than 10% longer than those of the supplied DUCET table.
 * **Hand-made tables.** A simulated host for each of: expansions of two and three primaries; a
   primary that appears only inside an expansion; contractions of two and three code points,
   including one whose two-code-point prefix is not a contraction (found through `seeds`);
@@ -748,3 +817,17 @@ These are suggestions, except where marked *must*.
 * **Targets (must).** The profile names the generator's language and the platforms to support, and
   each host version to run. Every one it marks as required is built and run, and section 11's
   results are reported for each.
+
+## Changes
+
+**1.2.** 5.7: contractions are tested by putting a completely ignorable code point between the
+parts; the neighbour test, which could compare a contraction with itself, is the fallback. 5.8: when
+pre-vowels of several scripts have different followers, they are written as contractions. 6.1:
+variables that no probe tells apart are merged. 6.2: 16-bit levels where they fit, fixed common
+weights where implicit weights are used, and `primary-width` in the run file. 6.4 (new): implicit
+ranges. 11.2: the DUCET result has a key-size target.
+
+**1.1.** 5.4: atoms are found first, then expansions resolved against all of them; the default depth
+limit is 32, and reaching it makes the configuration not conforming. 5.6: extra secondary-only
+elements. 5.8: pre-vowels are probed against atoms of their own block. 5.9: the variable flag is set
+per CE, by primary.
