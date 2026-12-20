@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <RootNamespace>Collatrix.TableGenerator.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Collatrix/Collatrix.csproj" />
+    <ProjectReference Include="../../tools/Collatrix.TableGenerator/Collatrix.TableGenerator.csproj" />
+    <ProjectReference Include="../../tools/Collatrix.TableAdapters.Simulated/Collatrix.TableAdapters.Simulated.csproj" />
+    <Compile Include="../Collatrix.Tests/Check.cs" Link="Check.cs" />
+  </ItemGroup>
+</Project>
