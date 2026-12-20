@@ -39,6 +39,9 @@ A loaded table and a bound table never change, so one of each can serve every th
 |---|---|
 | `src/Collatrix` | The library |
 | `tools/Collatrix.TableTool` | `strip`, `diff` and `apply` for table files (SPEC.md section 2.6) |
+| `tools/Collatrix.TableGenerator` | The table generator: writes tables from how another collator orders strings |
+| `tools/Collatrix.TableAdapters.Simulated` | A simulated host for it, which answers with this engine |
+| `tests/Collatrix.TableGenerator.Tests` | The generator's test runner |
 | `tests/Collatrix.Tests` | The test runner, with a second, plain implementation to check the engine against |
 | `bench/Collatrix.Benchmark` | The benchmark |
 | `spec` | The specification and its data |
@@ -58,6 +61,23 @@ dotnet run --project tools/Collatrix.TableTool -c Release -f net11.0 -- diff BAS
 ```
 
 Running a target's tests needs that target's runtime; the .NET Framework ones need Windows.
+
+## Generating tables
+
+The generator ([`spec/generator/SPEC.md`](spec/generator/SPEC.md)) asks a collator, its *host*, how
+strings compare, and writes tables with weights of its own that give the same order. It reaches the
+host through an *adapter*, a separate program that can answer with orderings and nothing else. Each
+table is checked against everything the host said, and the report tells whether they agree.
+
+```
+dotnet run --project tools/Collatrix.TableGenerator -c Release -- generate RUNFILE OUTDIR \
+    --unicode spec/data/unicode/15.1 --adapter "dotnet PATH/TO/ADAPTER.dll ARGUMENTS"
+dotnet run --project tools/Collatrix.TableGenerator -c Release -- check OUTDIR
+dotnet run --project tools/Collatrix.TableGenerator -c Release -- compare RUN_A RUN_B
+dotnet run --project tests/Collatrix.TableGenerator.Tests -c Release
+```
+
+A run on the whole of Unicode takes a few minutes and about 1 GB for its probe logs.
 
 ## Licence
 

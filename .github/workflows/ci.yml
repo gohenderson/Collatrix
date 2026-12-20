@@ -27,6 +27,8 @@ jobs:
           for target in net6.0 net7.0 net8.0 net9.0 net10.0 net11.0; do
             dotnet run --project tests/Collatrix.Tests -c Release -f $target --no-build
           done
+      - name: Test the table generator, with the DUCET result
+        run: dotnet run --project tests/Collatrix.TableGenerator.Tests -c Release --no-build
 
   # The .NET Framework builds run only on Windows.
   framework:
@@ -44,3 +46,5 @@ jobs:
           for target in net462 net472 net48; do
             tests/Collatrix.Tests/bin/Release/$target/Collatrix.Tests.exe
           done
+      - name: Test the table generator
+        run: dotnet run --project tests/Collatrix.TableGenerator.Tests -c Release --no-build -- --skip-ducet
