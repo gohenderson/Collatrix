@@ -77,7 +77,7 @@ dotnet run --project tools/Collatrix.TableGenerator -c Release -- compare RUN_A 
 dotnet run --project tests/Collatrix.TableGenerator.Tests -c Release
 ```
 
-A run on the whole of Unicode takes a few minutes and about 1 GB for its probe logs.
+A run on the whole of Unicode takes a few minutes and about 800 MB for its probe logs.
 
 ## Licence
 
