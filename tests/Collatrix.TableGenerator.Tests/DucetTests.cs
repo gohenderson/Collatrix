@@ -35,8 +35,45 @@ internal static class DucetTests
                 Check.True(code == 0, "the table is not conforming\n" + Workshop.Shorten(Path.Combine(folder, "report.txt")));
                 Check.Equal(0, nonIgnorable, "pairs out of order, non-ignorable");
                 Check.Equal(0, shifted, "pairs out of order, shifted");
+                CheckSize(File.ReadAllBytes(Path.Combine(folder, "tables", "ducet.table")), table.Bind(), CollationTable.Load(ducet).Bind());
             }
         });
+    }
+
+    /// <summary>The widths, the implicit ranges and the length of sort keys that 11.2 asks for.</summary>
+    private static void CheckSize(byte[] text, BoundTable table, BoundTable ducet)
+    {
+        var view = new TableView(text);
+        Check.Equal(null, view.Value("@unmapped"), "@unmapped, which is left out when it is that of primaries of 16 bits");
+        int ideographs = 0;
+        int isImplicit = 0;
+        var ranges = view.Directives.FindAll(each => each.Name == "@implicitweights")
+            .ConvertAll(each => Array.ConvertAll(each.Value.Split(';')[0].Split(".."), point => Convert.ToInt32(point, 16)));
+        foreach (var (first, last) in new[] { (0x3400, 0x4DBF), (0x4E00, 0x9FFF), (0x20000, 0x2A6DF), (0x30000, 0x3134A) })
+        {
+            for (int point = first; point <= last; point++)
+            {
+                ideographs++;
+                isImplicit += ranges.Exists(range => point >= range[0] && point <= range[^1]) ? 1 : 0;
+            }
+        }
+
+        // The word list of the benchmark.
+        const int Words = 4096;
+        var random = new Random(7);
+        long made = 0;
+        long supplied = 0;
+        for (int i = 0; i < Words; i++)
+        {
+            string word = string.Concat(Enumerable.Range(0, random.Next(3, 13)).Select(_ => (char)('a' + random.Next(26))));
+            made += table.Key(word).Length;
+            supplied += ducet.Key(word).Length;
+        }
+
+        Console.WriteLine("ideographs in implicit ranges: " + isImplicit + " of " + ideographs);
+        Console.WriteLine("sort keys: " + (made / (double)Words).ToString("F1") + " bytes on average, " + (supplied / (double)Words).ToString("F1") + " with the supplied table");
+        Check.True(isImplicit * 4 >= ideographs * 3, "only " + isImplicit + " of " + ideographs + " ideographs are in implicit ranges");
+        Check.True(made * 10 <= supplied * 11, "sort keys have " + made + " bytes, and " + supplied + " with the supplied table");
     }
 
     /// <summary>ENGINE 8.1: the pairs of neighbouring lines that the table puts in another order.</summary>

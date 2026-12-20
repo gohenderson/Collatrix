@@ -159,6 +159,7 @@ internal static class RunTests
                 good.Replace("  base root\n", "  base tailored\n"), good.Replace("  base root\n", "  seeds missing.txt\n"), good.Replace("  base root\n", "  verify 4\n"),
                 good.Replace("  base root\n", "  anchors 0061\n"), good.Replace("  base root\n", "  anchors 0061 0061\n"), good.Replace("  base root\n", "  anchors 0061 D800\n"),
                 good.Replace("  base root\n", "  base root\n  base root\n"), good.Replace("  base root\n", "  colour red\n"),
+                good.Replace("  base root\n", "  base root\n  primary-width 16\n"), good.Replace("  base root\n", "  primary-width 24\n"),
             })
             {
                 Check.True(bad != good, "a fault was not put in");
