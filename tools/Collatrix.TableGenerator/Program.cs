@@ -24,6 +24,7 @@ internal static class Program
         + "  --gzip                 write the tables compressed as well\n"
         + "  --depth N              most primaries in an expansion (32)\n"
         + "  --pair-block N         largest block whose pairs are tried as contractions (2000)\n"
+        + "  --implicit-part N      fewest code points to leave to implicit weights together (256)\n"
         + "  --outside-sample N     code points outside the repertoire to check (1000)\n"
         + "  --repeat-every N       ask every N-th probe again (100)\n"
         + "Exit code: 0 when all is well, 1 when a table is not conforming or runs differ, 2 for a fault\n"
@@ -83,6 +84,7 @@ internal static class Program
                 case "--unicode": options.UnicodeFolder = value; break;
                 case "--depth": options.Depth = Number(name, value, 100); break;
                 case "--pair-block": options.PairBlock = Number(name, value, 100000); break;
+                case "--implicit-part": options.ImplicitPart = Number(name, value, 0x110000); break;
                 case "--outside-sample": options.OutsideSample = Number(name, value, 1000000); break;
                 case "--repeat-every": options.RepeatEvery = Number(name, value, int.MaxValue); break;
                 default: throw new InputFault(name, 0, "the option is unknown");

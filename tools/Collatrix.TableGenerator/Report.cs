@@ -24,6 +24,7 @@ internal sealed class Report
         _text.Append("Options: processes ").Append(options.Processes)
             .Append(", depth ").Append(options.Depth)
             .Append(", pair-block ").Append(options.PairBlock)
+            .Append(", implicit-part ").Append(options.ImplicitPart)
             .Append(", outside-sample ").Append(options.OutsideSample)
             .Append(", repeat-every ").Append(options.RepeatEvery)
             .Append(", gzip ").Append(options.Gzip ? "yes" : "no")
@@ -58,13 +59,23 @@ internal sealed class Report
         Line("marks", builder.Marks.Count);
         Line("tertiary only", builder.TertiaryOnly.Count);
         Line("completely ignorable", findings.CompletelyIgnorable);
-        Line("level-2 weights", weights.CountOf(2));
-        Line("level-3 weights", weights.CountOf(3));
+        for (int level = 1; level <= 3; level++)
+        {
+            _text.Append("  level-").Append(level).Append(" weights: ").Append(weights.CountOf(level)).Append(" in ")
+                .Append(weights.WidthOf(level)).Append(" bits\n");
+        }
+
+        Line("implicit parts", weights.Parts.Count);
+        Line("@implicitweights lines", weights.Parts.Sum(part => part.Intervals().Count()));
+        Line("code points left to them", weights.Parts.Sum(part => part.Points.Count));
+        _text.Append("  contraction test: ").Append(model.Separator.Length == 0 ? "among neighbours, as nothing is completely ignorable"
+            : "against the parts kept apart by " + CodePointText.Hex(model.Separator)).Append('\n');
         Line("contractions tested", findings.ContractionsTested);
         Line("contractions found", findings.ContractionsFound);
         Line("  of these only from seeds", findings.ContractionsOnlyFromSeeds);
         Line("prefix contexts", findings.PrefixContexts);
         Line("pre-vowels", model.Prevowels?.Count ?? 0);
+        Line("pre-vowel pairs mapped as contractions", findings.PrevowelPairs);
         Line("variable code points", findings.VariableCodePoints);
         _text.Append("  directives: ").Append(Directives(model)).Append('\n');
         Line("probes", probes);

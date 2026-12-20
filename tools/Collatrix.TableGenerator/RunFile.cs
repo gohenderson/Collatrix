@@ -20,6 +20,9 @@ internal sealed class Configuration
     public Decomposition EngineDecomposition;
     public string Verify = "3";
     public string? Base;
+
+    /// <summary>The width of the primaries, or 0 for what section 6.2 chooses.</summary>
+    public int PrimaryWidth;
     public List<int>? Repertoire;
     public List<string> Seeds = new();
     public List<string> Corpus = new();
@@ -93,6 +96,11 @@ internal sealed class RunFile
                     }
                 }
 
+                if (current.Base is not null && current.PrimaryWidth != 0)
+                {
+                    throw Fault(number, "configuration " + current.Id + " has the primary width of its base and may not set one");
+                }
+
                 Configurations.Add(current);
                 current = null;
             }
@@ -162,6 +170,14 @@ internal sealed class RunFile
 
                 configuration.FirstAnchor = CodePointText.Of(ParsePoint(anchors[0], _path, line));
                 configuration.SecondAnchor = CodePointText.Of(ParsePoint(anchors[1], _path, line));
+                break;
+            case "primary-width":
+                configuration.PrimaryWidth = value switch
+                {
+                    "16" => 16,
+                    "32" => 32,
+                    _ => throw Fault(line, "primary-width is 16 or 32"),
+                };
                 break;
             default: throw Fault(line, "the key " + key + " is unknown");
         }

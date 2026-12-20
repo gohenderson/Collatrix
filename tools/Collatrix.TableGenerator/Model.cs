@@ -83,6 +83,9 @@ internal sealed class Model
     /// </summary>
     public string Separator = "";
 
+    /// <summary>The first anchor, whose lower weights are the common ones.</summary>
+    public required string Anchor;
+
     /// <summary>How many of the last atoms lie above the unmapped code points (section 5.11).</summary>
     public int AtomsAbove;
 

@@ -17,6 +17,9 @@ internal sealed class Findings
     public int ContractionsFound;
     public int ContractionsOnlyFromSeeds;
     public int PrefixContexts;
+
+    /// <summary>The pairs of 5.8 that are written as contractions.</summary>
+    public int PrevowelPairs;
     public int VariableCodePoints;
 
     /// <summary>Things worth telling that do not stop the table from being conforming.</summary>
