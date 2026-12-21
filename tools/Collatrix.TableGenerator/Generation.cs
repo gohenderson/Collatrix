@@ -14,7 +14,7 @@ namespace Collatrix.TableGenerator;
 internal sealed class Generation : IDisposable
 {
     /// <summary>The generator's version, part of every table's stamp.</summary>
-    public const string Version = "1.2.0";
+    public const string Version = "1.3.0";
 
     private readonly RunFile _run;
     private readonly UnicodeFiles _unicode;

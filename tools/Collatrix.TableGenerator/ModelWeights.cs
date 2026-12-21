@@ -4,6 +4,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Collatrix.TableGenerator;
 
@@ -40,6 +41,7 @@ internal sealed class ModelWeights
 
     private readonly Dictionary<Atom, uint> _primaries = new();
     private readonly HashSet<Unit> _implicit = new();
+    private readonly Dictionary<Atom, uint> _trails = new();
     private readonly uint[]?[] _lower = new uint[4][];
 
     /// <summary>For each level, the defining strings in weight order with their values.</summary>
@@ -52,6 +54,12 @@ internal sealed class ModelWeights
     public List<ImplicitPart> Parts { get; } = new();
 
     public uint Primary(Atom atom) => _primaries[atom];
+
+    /// <summary>
+    /// For an atom of an implicit part, the primary of the second element that the engine gives its
+    /// representative, which every other use of the atom writes after it; 0 for other atoms.
+    /// </summary>
+    public uint Trail(Atom atom) => _trails.GetValueOrDefault(atom);
 
     /// <summary>Whether the implicit weights give a unit its elements without a mapping.</summary>
     public bool IsImplicit(Unit unit) => _implicit.Contains(unit);
@@ -86,15 +94,16 @@ internal sealed class ModelWeights
             model.Variables[2]!.Arrange(common.Secondary, hostOrder, conflicts),
             model.Variables[3]!.Arrange(common.Tertiary, hostOrder, conflicts),
         };
-        var runs = weights.Divide(model, orders, leastPart);
-        for (int level = 2; level <= 3 && runs.Count != 0; level++)
+        var runs = new List<List<(Atom Atom, Unit Unit)>>();
+        int crowded = Array.FindIndex(orders, order => order is not null && order.Common >= ImplicitWeights[Array.IndexOf(orders, order)]);
+        if (crowded < 0)
         {
-            if (orders[level]!.Common >= ImplicitWeights[level])
-            {
-                notes.Add("6.2: " + orders[level]!.Common + " weights of level " + level
-                    + " lie below the common one, which leaves no room for them, so there are no implicit ranges");
-                runs.Clear();
-            }
+            runs = weights.Divide(model, orders, leastPart);
+        }
+        else
+        {
+            notes.Add("6.2: " + orders[crowded]!.Common + " weights of level " + crowded
+                + " lie below the common one, which leaves no room for them, so there are no implicit ranges");
         }
 
         weights.NumberPrimaries(model, runs, primaryWidth, relativeTo, notes);
@@ -109,39 +118,44 @@ internal sealed class ModelWeights
     }
 
     /// <summary>
-    /// The implicit parts of section 6.4, as lists of atoms with their code points. An atom can be in
-    /// one when its only use is as the primary of one code point with the common weights.
+    /// The implicit parts of section 6.4, as lists of atoms with the code point that the implicit
+    /// weights stand for. That is the least member of the atom's class with the atom as its only
+    /// element and the common lower weights, which need not be the representative of the class:
+    /// 2F00 is that of 4E00's class in DUCET. Other strings may use the primary as well.
     /// </summary>
     private List<List<(Atom Atom, Unit Unit)>> Divide(Model model, WeightOrder?[] orders, int leastPart)
     {
-        var plain = new Dictionary<Atom, Unit>();
-        var used = new HashSet<Atom>();
-        var shared = new HashSet<Atom>();
+        var representatives = new Dictionary<Atom, Unit>();
+        var prevowelPrimaries = new HashSet<Atom>();
         foreach (var unit in model.Units.Values)
         {
-            foreach (var each in unit.Elements)
+            if (CodePointText.Length(unit.Text) != 1)
             {
-                if (each.Primary is { } primary && !used.Add(primary))
-                {
-                    shared.Add(primary);
-                }
+                continue;
             }
 
-            if (unit.Elements is [{ Primary: { IsVariable: false } atom } element]
-                && CodePointText.Length(unit.Text) == 1
+            if (model.Prevowels?.Contains(unit.FirstCodePoint) == true)
+            {
+                prevowelPrimaries.UnionWith(unit.Elements.Where(each => each.Primary is not null).Select(each => each.Primary!));
+            }
+
+            if (unit.Elements is [{ Primary: { } atom } element]
                 && element.Secondary >= 0 && orders[2]!.Places[element.Secondary] == orders[2]!.Common
                 && element.Tertiary >= 0 && orders[3]!.Places[element.Tertiary] == orders[3]!.Common
-                && model.Prevowels?.Contains(unit.FirstCodePoint) != true)
+                && (!representatives.TryGetValue(atom, out var other) || unit.FirstCodePoint < other.FirstCodePoint))
             {
-                plain[atom] = unit;
+                representatives[atom] = unit;
             }
         }
+
+        bool Qualifies(Atom atom) => atom.Text is not null && !atom.IsVariable && !prevowelPrimaries.Contains(atom);
 
         var parts = new List<List<(Atom, Unit)>>();
         var part = new List<(Atom Atom, Unit Unit)>();
         for (int i = 0; i <= model.Atoms.Count; i++)
         {
-            var unit = i < model.Atoms.Count && !shared.Contains(model.Atoms[i]) ? plain.GetValueOrDefault(model.Atoms[i]) : null;
+            var unit = i < model.Atoms.Count && representatives.TryGetValue(model.Atoms[i], out var found)
+                && Qualifies(model.Atoms[i]) ? found : null;
             if (part.Count != 0
                 && (unit is null
                     || i == model.Atoms.Count - model.AtomsAbove
@@ -194,8 +208,10 @@ internal sealed class ModelWeights
             if (first.TryGetValue(atoms[i], out var run))
             {
                 Parts.Add(new ImplicitPart(value, run.ConvertAll(each => each.Unit.FirstCodePoint)));
-                foreach (var (_, unit) in run)
+                foreach (var (atom, unit) in run)
                 {
+                    _primaries[atom] = value;
+                    _trails.Add(atom, (uint)(unit.FirstCodePoint - run[0].Unit.FirstCodePoint) | 0x8000);
                     _implicit.Add(unit);
                 }
             }

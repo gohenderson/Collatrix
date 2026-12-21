@@ -71,10 +71,8 @@ internal sealed class WeightVariables
     }
 
     /// <summary>
-    /// The total order of section 6.1. It has no more weights than the facts ask for: variables that
-    /// no fact orders, directly or through others, share one where they can. The common variable
-    /// comes first. Every variable that no fact puts above or below it shares its weight; any other
-    /// has the weight nearest to the common one that its facts allow.
+    /// Section 6.1: the variables by rank, the length of the longest chain of facts that ends at each.
+    /// Variables of one rank share a value. Facts that contradict others are left out first.
     /// </summary>
     /// <param name="common">The common variable of the level, or -1 while there is none.</param>
     /// <param name="hostOrder">The place of each defining string in the host's order.</param>
@@ -87,71 +85,27 @@ internal sealed class WeightVariables
             return new WeightOrder(new List<string>(), Array.Empty<int>(), -1);
         }
 
-        int middle = common >= 0 ? Find(common) : arranged[0];
-        var (lower, higher) = Neighbours(arranged);
-        var below = new HashSet<int>();
-        var above = new HashSet<int>();
-        Reach(lower, middle, below);
-        Reach(higher, middle, above);
-
-        // In ascending order, so that one lies above the common variable only when a fact says so.
+        var (lower, _) = Neighbours(arranged);
+        var rank = new int[_same.Count];
         foreach (int variable in arranged)
         {
-            if (!below.Contains(variable) && !above.Contains(variable))
-            {
-                Reach(higher, variable, above);
-            }
+            rank[variable] = lower.TryGetValue(variable, out var below) ? 1 + below.Max(other => rank[other]) : 0;
         }
 
-        // The longest chain of facts between each and the common weight.
-        var distance = new int[_same.Count];
+        var defining = new string?[arranged.Max(variable => rank[variable]) + 1];
         foreach (int variable in arranged)
         {
-            if (above.Contains(variable))
-            {
-                distance[variable] = 1 + lower[variable].Max(other => Math.Max(distance[other], 0));
-            }
-        }
-
-        for (int i = arranged.Count - 1; i >= 0; i--)
-        {
-            if (below.Contains(arranged[i]))
-            {
-                distance[arranged[i]] = -1 + higher[arranged[i]].Min(other => Math.Min(distance[other], 0));
-            }
-        }
-
-        int least = arranged.Min(variable => distance[variable]);
-        var defining = new string?[arranged.Max(variable => distance[variable]) - least + 1];
-        foreach (int variable in arranged)
-        {
-            ref string? kept = ref defining[distance[variable] - least];
+            ref string? kept = ref defining[rank[variable]];
             kept = kept is null || CodePointText.Compare(_defining[variable], kept) < 0 ? _defining[variable] : kept;
         }
 
         var places = new int[_same.Count];
         for (int variable = 0; variable < places.Length; variable++)
         {
-            places[variable] = distance[Find(variable)] - least;
+            places[variable] = rank[Find(variable)];
         }
 
-        return new WeightOrder(defining.ToList()!, places, common < 0 ? -1 : -least);
-    }
-
-    private static void Reach(Dictionary<int, List<int>> next, int from, HashSet<int> reached)
-    {
-        var waiting = new Stack<int>();
-        waiting.Push(from);
-        while (waiting.TryPop(out int at))
-        {
-            foreach (int other in next.GetValueOrDefault(at) ?? new List<int>())
-            {
-                if (reached.Add(other))
-                {
-                    waiting.Push(other);
-                }
-            }
-        }
+        return new WeightOrder(defining.ToList()!, places, common < 0 ? -1 : places[common]);
     }
 
     /// <summary>The variables that facts put below and above each, but for facts that the order had to break.</summary>
