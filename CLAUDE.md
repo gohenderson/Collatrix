@@ -2,7 +2,9 @@
 
 This repository implements the engine specified in `spec/SPEC.md`, for the language and
 platforms named in `TARGET.md` (the specification's target profile), from that
-specification and the data in `spec/data/` alone. The point of the exercise is that nothing here
+specification and the data in `spec/data/` alone. It also implements the table generator
+specified in `spec/generator/SPEC.md`, for the target named in `TARGET-GENERATOR.md` and the host profile supplied with each adapter; the rules
+for it are in the section "Table generator" below and add to the ones before it. The point of the exercise is that nothing here
 is derived from any existing collator's source code, so these rules are the ones that matter most:
 
 ## Sources
@@ -38,3 +40,31 @@ is derived from any existing collator's source code, so these rules are the ones
   collators' for structure, names and comments. Write it in your own shape: name things after the
   specification's terms, not after any API you may know.
 - Commit messages: a short summary line in sentence case, then a body explaining why.
+
+## Table generator
+
+The generator writes tables derived only from how a host collator orders strings. Nothing in it,
+and nothing in the tables it writes, comes from any collator's source code or rule data.
+
+- Read `spec/generator/SPEC.md`, `TARGET-GENERATOR.md` and the files they name. Fetch
+  `UnicodeData.txt` and `Blocks.txt` from unicode.org for Unicode 15.1, and for the version
+  each host profile names.
+- For an adapter only: read the host's public documentation of the operations the adapter calls
+  (creating a collator for a configuration, setting its strength and decomposition, comparing
+  two strings) and of the settings it passes. Nothing else of the host's.
+- The rule on source code above covers every host: do not read the source code of the collator
+  an adapter observes, or of its runtime's collation classes.
+- Do not read, print, export, save or ask about a host's rule text, tailoring strings, data files
+  or internal tables, through any interface. An adapter calls only the operations
+  its host profile lists, and its protocol carries orderings and nothing else
+  (`spec/generator/SPEC.md` section 2). No reflection, no element iterators, no rule getters, no
+  key bytes leaving the adapter.
+- Keep adapters small: they turn protocol requests into host calls and answers back, with no
+  logic of their own. Everything else is in the generator.
+- Where the generator specification is unclear, decide from the simulated host's results, and
+  record the decision in `DECISIONS.md` as for the engine.
+- The results of `spec/generator/SPEC.md` section 11 are the generator's definition of done.
+  Build the simulated host first, and make the DUCET result pass before any real host is run.
+- The generator's output is deterministic: no time, path, thread count or random number in a
+  table or an oracle, and no dependence on hash order or thread timing.
+- Name things after the generator specification's terms, as for the engine.

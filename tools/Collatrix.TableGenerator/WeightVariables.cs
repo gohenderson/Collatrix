@@ -1,0 +1,173 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at
+// https://mozilla.org/MPL/2.0/.
+
+using System;
+using System.Collections.Generic;
+
+namespace Collatrix.TableGenerator;
+
+/// <summary>The weight variables of one level and the order facts between them (section 5.6).</summary>
+internal sealed class WeightVariables
+{
+    private readonly List<string> _created = new();
+    private readonly List<string> _defining = new();
+    private readonly List<int> _same = new();
+    private readonly List<(int Low, int High, string First, string Second)> _facts = new();
+
+    public int Count => _same.Count;
+
+    public int Create(string defining)
+    {
+        _created.Add(defining);
+        _defining.Add(defining);
+        _same.Add(_same.Count);
+        return _same.Count - 1;
+    }
+
+    /// <summary>Forgets every fact, so that they can be read again from a model that has changed.</summary>
+    public void Forget()
+    {
+        _facts.Clear();
+        for (int i = 0; i < _same.Count; i++)
+        {
+            _same[i] = i;
+            _defining[i] = _created[i];
+        }
+    }
+
+    /// <summary>The variable that stands for all that were found equal to this one.</summary>
+    public int Find(int variable)
+    {
+        while (_same[variable] != variable)
+        {
+            _same[variable] = _same[_same[variable]];
+            variable = _same[variable];
+        }
+
+        return variable;
+    }
+
+    /// <summary>Makes two variables one; the lesser defining string stays.</summary>
+    public void Join(int first, int second)
+    {
+        first = Find(first);
+        second = Find(second);
+        if (first != second)
+        {
+            int kept = Math.Min(first, second);
+            string defining = CodePointText.Compare(_defining[first], _defining[second]) <= 0 ? _defining[first] : _defining[second];
+            _same[Math.Max(first, second)] = kept;
+            _defining[kept] = defining;
+        }
+    }
+
+    public string DefiningOf(int variable) => _defining[Find(variable)];
+
+    public void AddFact(int first, int second, int sign, IReadOnlyList<Unit> left, IReadOnlyList<Unit> right)
+    {
+        string one = string.Concat(Texts(left));
+        string other = string.Concat(Texts(right));
+        _facts.Add(sign < 0 ? (first, second, one, other) : (second, first, other, one));
+    }
+
+    /// <summary>
+    /// The total order of section 6.1: every fact is kept, and what the facts leave open goes by
+    /// the host's order of the defining strings, then by their code points.
+    /// </summary>
+    /// <param name="hostOrder">The place of each defining string in the host's order.</param>
+    /// <param name="conflicts">Receives the probes of facts that contradict one another.</param>
+    public List<int> Arrange(IReadOnlyDictionary<string, int> hostOrder, List<string> conflicts)
+    {
+        var following = new Dictionary<int, List<int>>();
+        var waitingFor = new Dictionary<int, int>();
+        var seen = new HashSet<(int, int)>();
+        foreach (var fact in _facts)
+        {
+            int low = Find(fact.Low);
+            int high = Find(fact.High);
+            if (low == high)
+            {
+                conflicts.Add(CodePointText.Hex(fact.First) + " ; " + CodePointText.Hex(fact.Second));
+            }
+            else if (seen.Add((low, high)))
+            {
+                if (!following.TryGetValue(low, out var highs))
+                {
+                    following.Add(low, highs = new List<int>());
+                }
+
+                highs.Add(high);
+                waitingFor[high] = waitingFor.GetValueOrDefault(high) + 1;
+            }
+        }
+
+        var order = Comparer<int>.Create((x, y) =>
+        {
+            int byHost = hostOrder.GetValueOrDefault(_defining[x], int.MaxValue).CompareTo(hostOrder.GetValueOrDefault(_defining[y], int.MaxValue));
+            int byText = byHost != 0 ? byHost : CodePointText.Compare(_defining[x], _defining[y]);
+            return byText != 0 ? byText : x.CompareTo(y);
+        });
+        var ready = new PriorityQueue<int, int>(order);
+        var left = new SortedSet<int>(order);
+        for (int variable = 0; variable < _same.Count; variable++)
+        {
+            if (Find(variable) != variable)
+            {
+                continue;
+            }
+
+            if (waitingFor.ContainsKey(variable))
+            {
+                left.Add(variable);
+            }
+            else
+            {
+                ready.Enqueue(variable, variable);
+            }
+        }
+
+        var arranged = new List<int>();
+        while (ready.Count != 0 || left.Count != 0)
+        {
+            if (ready.Count == 0)
+            {
+                // Only a cycle leaves nothing ready. It is reported, and broken at its first member.
+                int broken = left.Min;
+                foreach (var fact in _facts)
+                {
+                    if (Find(fact.High) == broken && left.Contains(Find(fact.Low)))
+                    {
+                        conflicts.Add(CodePointText.Hex(fact.First) + " ; " + CodePointText.Hex(fact.Second));
+                    }
+                }
+
+                left.Remove(broken);
+                ready.Enqueue(broken, broken);
+            }
+
+            int next = ready.Dequeue();
+            arranged.Add(next);
+            if (following.TryGetValue(next, out var highs))
+            {
+                foreach (int high in highs)
+                {
+                    if (--waitingFor[high] == 0 && left.Remove(high))
+                    {
+                        ready.Enqueue(high, high);
+                    }
+                }
+            }
+        }
+
+        return arranged;
+    }
+
+    private static IEnumerable<string> Texts(IReadOnlyList<Unit> units)
+    {
+        foreach (var unit in units)
+        {
+            yield return unit.Text;
+        }
+    }
+}

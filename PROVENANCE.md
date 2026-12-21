@@ -13,10 +13,18 @@ UAX #15 (<https://www.unicode.org/reports/tr15/>) could not be fetched. Normaliz
 from SPEC.md section 3, which states the algorithm, and from `spec/data/unicode/ucd-norm.txt`.
 ICU's user guide was not consulted.
 
+For the table generator:
+
+| Date | Document | Used for |
+|---|---|---|
+| 2026-12-19 | `UnicodeData.txt` and `Blocks.txt`, Unicode 15.1.0 | The repertoire and blocks. They were supplied with the specification in `spec/data/unicode/15.1/`; `ORIGIN.md` there names their source and SHA-256 sums, which the files match. They have not been compared with unicode.org, which could not be reached. |
+
+No documentation of any host was read: the only host run so far is the simulated one.
+
 ## Existing collators
 
 No source code of any collation library was searched for, opened or shown during this work, and no
-other repository was added to the session.
+other repository was added to the session. This holds for the engine and for the table generator.
 
 The code was written by Claude, an AI model made by Anthropic. A model's training data is broad and
 cannot be listed, so this file can say what was consulted while writing and not what the model had

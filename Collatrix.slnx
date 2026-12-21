@@ -1,6 +1,9 @@
 <Solution>
   <Project Path="src/Collatrix/Collatrix.csproj" />
   <Project Path="tools/Collatrix.TableTool/Collatrix.TableTool.csproj" />
+  <Project Path="tools/Collatrix.TableGenerator/Collatrix.TableGenerator.csproj" />
+  <Project Path="tools/Collatrix.TableAdapters.Simulated/Collatrix.TableAdapters.Simulated.csproj" />
   <Project Path="tests/Collatrix.Tests/Collatrix.Tests.csproj" />
+  <Project Path="tests/Collatrix.TableGenerator.Tests/Collatrix.TableGenerator.Tests.csproj" />
   <Project Path="bench/Collatrix.Benchmark/Collatrix.Benchmark.csproj" />
 </Solution>
