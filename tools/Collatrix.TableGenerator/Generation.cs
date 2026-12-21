@@ -14,7 +14,7 @@ namespace Collatrix.TableGenerator;
 internal sealed class Generation : IDisposable
 {
     /// <summary>The generator's version, part of every table's stamp.</summary>
-    public const string Version = "1.0.0";
+    public const string Version = "1.2.0";
 
     private readonly RunFile _run;
     private readonly UnicodeFiles _unicode;
@@ -126,7 +126,8 @@ internal sealed class Generation : IDisposable
         Tell(configuration, "assigning weights", clock);
         builder.ReadAllFacts(oracle.Lines, shiftedOracle?.Lines);
         var conflicts = new List<string>();
-        var weights = ModelWeights.Assign(builder.Model, builder.HostOrder, based?.Weights, conflicts, findings.Notes);
+        var weights = ModelWeights.Assign(
+            builder.Model, builder.HostOrder, _options.ImplicitPart, configuration.PrimaryWidth, based?.Weights, conflicts, findings.Notes);
         foreach (string conflict in conflicts)
         {
             findings.Contradict("5.6: these probes contradict others about the order of two weights: " + conflict);

@@ -79,8 +79,9 @@ decomposition None, with marks                     6.6 ns     18081 us    272043
 
 ## Table generator
 
-Run on 2026-12-19 and 2026-12-20 on the same kind of machine, with .NET 11.0.0 and the
-default of four adapter processes unless stated. Only simulated hosts have been observed; no real host has been run.
+Version 1.2 of the generator specification, run on 2026-12-20 on the same kind of machine, with .NET
+11.0.0 and the default of four adapter processes unless stated. Only simulated hosts have been observed;
+no real host has been run.
 
 ### DUCET (generator SPEC.md 11.2)
 
@@ -89,27 +90,41 @@ default of four adapter processes unless stated. Only simulated hosts have been 
 | Contractions tested | 10,999,570 | 10,998,897 |
 | Contractions found | 933, of these 8 only from seeds | 927 |
 | Disagreements: oracle | 0 of 1,681,408 pairs | 4 of 1,676,819 |
-| Disagreements: probes | 0 of 32,308,107 | 4 of 32,301,719 |
+| Disagreements: probes | 0 of 21,207,758 | 4 of 21,202,310 |
 | Disagreements: shifted oracle | 0 of 1,681,408 | 4 of 1,676,819 |
 | Disagreements: shifted probes | 0 of 1,939,981 | 4 of 1,935,392 |
 | `CollationTest_NON_IGNORABLE_SHORT.txt` | 180,158 pairs, 0 out of order | 30 out of order |
 | `CollationTest_SHIFTED_SHORT.txt` | 196,497 pairs, 0 out of order | 30 out of order |
 | Report | conforming | not conforming |
 
-The run with seeds made 34,248,088 probes in 101 s. Its folder takes 1.1 GB, nearly all of it probe
-logs, and the table 4.3 MB. DUCET has 939 contractions; those not found have a part with a canonical
-decomposition, and no check or conformance file shows a difference without them. The disagreements without seeds are about Tibetan vowel
+The run with seeds made 23,147,739 probes in 90 s. Its folder takes 770 MB, nearly all of it probe logs.
+DUCET has 939 contractions; those not found have a part with a canonical decomposition, and no check or
+conformance file shows a difference without them. The disagreements without seeds are about Tibetan vowel
 signs (0F77, 0F79 and the contractions of 0FB2 and 0FB3).
 
-The run was repeated with two adapter processes instead of four: table, oracles and probe log were the
-same byte for byte, and `compare` answered `same`.
+The size of the table, with what version 1.1 gave:
 
-Sort keys of the generated table are longer than DUCET's: in the benchmark, 97.7 bytes against 41.4
-for ASCII words and 589.1 against 246.1 for paths. DECISIONS.md gives the reason.
+| | 1.1 | 1.2 |
+|---|---|---|
+| Primaries | 32 bits | 28,103 in 16 bits |
+| Weights of level 2 / level 3 | | 261 / 16, in 16 bits |
+| Code points in implicit ranges | 0 | 100,426, in 37 parts and 84 lines |
+| Table | 4.3 MB | 1.0 MB |
+| Key bytes, the benchmark's ASCII words (41.4 with the supplied table) | 97.7 | 41.4 |
+| Key bytes, the benchmark's paths (246.1 with the supplied table) | 589.1 | 246.1 |
+
+Keys are as long as the supplied table's, where 11.2 allows 10% more. Of the 97,668 unified ideographs,
+86,383 are in implicit ranges; DECISIONS.md says why the others are not.
+
+The run was repeated with two adapter processes instead of four: table, oracles and probe log were the
+same byte for byte.
+
+Beyond section 11.2, the generated table and the supplied one were compared at each strength on 18 million
+pairs of random strings that the generator had not probed, plain and shifted. No pair differed.
 
 ### The other results
 
-All 49 tests of `tests/Collatrix.TableGenerator.Tests` pass in 135 s, among them every hand-made
+All 55 tests of `tests/Collatrix.TableGenerator.Tests` pass in 134 s, among them every hand-made
 table, the determinism, comparing and protocol results of 11.2, and the DUCET result.
 
 ### Random hosts

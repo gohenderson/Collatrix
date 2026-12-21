@@ -63,18 +63,19 @@ different members.
 
 # Table generator
 
-Where `spec/generator/SPEC.md` (version 1.1) or `TARGET-GENERATOR.md` leaves a choice, reads in two
+Where `spec/generator/SPEC.md` (version 1.2) or `TARGET-GENERATOR.md` leaves a choice, reads in two
 ways, or cannot be followed to the letter. The data that settled each is named; "DUCET" means the
 simulated host with `ducet-15.1.txt`.
 
 ## Where the steps had to give way
 
 * **The separator.** Two strings put side by side in a probe may contract, reorder or exchange
-  marks, and then the probe asks about another string. The generator takes a completely ignorable
-  starter found in 5.2 (034F if there is one, else the least) and puts it between the parts of every
-  string it makes up from atoms, marks and contractions in 5.4, 5.6 and 5.7. DUCET needs it: the
-  decomposition of 0140 is `006C 00B7`, which is a contraction. A host without such a code point is
-  probed without it, and less can then be told about its contractions.
+  marks, and then the probe asks about another string. The ignorable code point `i` of 5.7 is put between
+  the parts of every string made up in 5.4 and 5.6 as well. DUCET needs it: the decomposition of 0140 is
+  `006C 00B7`, which is a contraction. A host without such a code point is probed without it, and less can
+  then be told about its contractions. Following 1.2, `i` is the least one; earlier versions preferred
+  034F. In DUCET the least is 0000, so an adapter must pass strings with a length and not end them at a
+  zero unit.
 * **5.6, more than one weight in an expansion.** "New variables on its first CE" is not enough:
   246A sorts as 2460 twice and 01CA, 01CB and 01CC differ on the second letter. Each element is
   settled in turn against the members of its own letter's class, at level 2 and then at level 3; only
@@ -83,26 +84,50 @@ simulated host with `ducet-15.1.txt`.
   element. That lies below `e m ω2`, though the probe has just shown `c` above it. The own element takes
   the place of `m`.
 * **5.6, marks worth two** (FC5E to FC63) are found among the marks as expansions are among letters.
-* **5.7, the first candidate explanation.** A contraction compared with the concatenation of its
-  parts is compared with itself. The parts are kept apart by the separator.
-* **5.7, the test.** The neighbours named there do not show a contraction that differs below level 1
-  only, nor one that all pairs with the same first letter share. Each candidate is also sorted next to
-  its separated parts and to strings around its first letter.
+* **5.7, which parts are kept apart.** The text compares `s' y` with `s' i y`. The generator puts the
+  ignorable code point between all the units the model reads `s` as, which is the same for two code
+  points. For three, `x y z` where `y z` is a contraction already differs from `x y i z`, without being
+  a contraction itself.
+* **5.7, what counts as a difference.** The model may expect one even between a string and its parts kept
+  apart, where letters are read backwards or a pre-vowel moves. Only another answer than the model's
+  shows a contraction.
 * **5.7, discontiguous matching.** For a host that normalizes, `x m y` and `x y m` are one string. The
   generator also compares `x m y` with the contraction and the mark kept apart, and keeps the setting
   with which the engine agrees more often.
 * **5.8, which of the two moves.** `rel(c y, y c)` is the same question for `c` and for `y`, so every
   Thai consonant would pass for a pre-vowel. `c` is one only if `c y` begins with the primaries of `y`.
-* **5.8, followers that differ.** Thai, Lao, New Tai Lue and Tai Viet pre-vowels each go before their
-  own consonants, so DUCET would never be conforming. Then there is no directive, 5.7 maps the pairs as
-  contractions, and the report has a note. What counts is the check of section 9.
 * **5.8 runs before 5.7**, so that pairs the directive explains are not also found as contractions.
 * **5.9, a hidden atom** is variable when, under shifted, its expansion equals what comes before it at
   level 1.
 * **5.9, weights behind a variable element.** The weight that tells 2474 from its parts may lie on the
   bracket, and then nothing is known about the digit. The shifted host is asked about the visible part.
 * **5.11 and 6.2, primaries above the unmapped code points.** DUCET puts FFFD above everything. Atoms
-  that the host orders above the code points outside the repertoire get primaries from FC000000 on.
+  that the host orders above the code points outside the repertoire get primaries from FC00 on, or
+  FC000000 in 32 bits. An implicit part does not reach across that line.
+* **6.1, merging.** The text merges two variables when no fact orders them *and* all others are ordered
+  the same way against both. That is not enough for what 6.2, 6.4 and 11.2 build on it. The common
+  variable has facts with the variants of 0061 and with the marks, and a letter without variants has
+  none, so the two never merge; and the variants of different letters seldom do. On DUCET:
+
+  | Merging | Primaries | Level-3 weights | In implicit ranges | Key bytes, ASCII words |
+  |---|---|---|---|---|
+  | as written | 128,492 in 32 bits | 5,008 | 0 | not measured |
+  | as written, and with the common variable | 28,103 in 16 bits | 1,816 | 100,426 | 48.9 |
+  | as implemented | 28,103 in 16 bits | 16 | 100,426 | 41.4 |
+  | the supplied table | 16 bits | one byte | | 41.4 |
+
+  The second row is 18% over the supplied table, because level 3 does not fit in a byte of the key. So the
+  generator leaves out the second condition: variables that no fact orders, directly or through others,
+  may share a weight. Which of them do is fixed by the facts alone. Every variable that no fact puts above
+  or below the common one shares its weight, taken in ascending order; any other gets the weight nearest
+  to the common one that its facts allow, which is the length of the longest chain of facts between them.
+  Every fact still holds. What is lost is the same as before: where no probe compared two weights, the
+  table's answer is a guess, now "equal" and before "in the order of the defining strings". To see what
+  that costs, the table was compared with the supplied one on 18 million random strings that were not
+  probed, most of them with equal primaries, plain and shifted: no difference. The same comparison finds
+  a table with one wrong tertiary weight.
+* **6.2 and 6.3, the common weights with a base.** When a table has implicit ranges and the base's values
+  would give the common variable another weight than 20 or 2, the level is numbered by 6.2.
 
 ## Smaller choices
 
@@ -113,6 +138,9 @@ simulated host with `ducet-15.1.txt`.
 * **5.2, a mark that contracts with an anchor** is asked about again with the separator, or it would
   pass for a letter. The configuration is still reported, as section 3 asks.
 * **5.4, two hidden atoms in one gap** without the same `π` are ordered as their expansions are.
+* **6.4, qualifying atoms** are those with one use in the whole table. Characters that a radical or a
+  circled form shares its primary with do not qualify, and they cut runs short: of the 20,992
+  ideographs from 4E00 to 9FFF, 9,707 are in implicit ranges, and of all 97,668, 86,383.
 * **5.5** also compares `z1 z1 m` with `z1 m z1`, for hosts whose letters all have one secondary weight.
 * **5.6, letters read backwards** (`@backwards-chars`) are compared pair by pair, `x y` with the two kept
   apart, because there, and only there, the order of two letters' secondary weights shows.
@@ -135,8 +163,10 @@ weights that lie next to a variable element or in a contraction. The checks find
 
 ## For the next version of the specification
 
-* Nearly every letter gets secondary and tertiary weights of its own (5.6, "with no candidate"), since
-  no probe can show them equal. They then need 32 bits, and sort keys are more than twice as long as DUCET's (97.7
-  bytes against 41.4 for the benchmark's ASCII words). Letting
-  an atom's least member share the common weights would give the same order with short keys.
-* The run of DUCET makes 34 million probes, not "a few million": its small blocks have 11 million pairs.
+* 6.1 could say what the generator does now, or whatever rule is meant to bring level 3 down to a byte.
+* 6.4 could let other strings use the primary of an implicit atom, written as its two implicit elements,
+  as `allkeys.txt` does. This was tried: DUCET then has 16,155 primaries and not 28,103, 112,355 code points
+  in implicit ranges, and a table of 715 KB and not 1,003 KB, with no disagreement either. It is not what
+  6.4 says and not needed for the targets, so it was taken out again.
+* DUCET leaves room for about 4,100 more primaries in 16 bits at STEP 2. A host that tailors many more
+  ideographs apart will use STEP 1, which leaves 6.3 no room, or 32 bits.

@@ -5,6 +5,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 
 namespace Collatrix.TableGenerator;
@@ -14,18 +15,13 @@ internal static class ModelTable
 {
     public static CollationTable Create(Model model, ModelWeights weights, string source)
     {
-        if (weights.LargestPrimary >= ModelWeights.UnmappedBase)
-        {
-            throw new ConfigurationFailure("the greatest primary reaches the base of the unmapped code points");
-        }
-
         var text = new StringBuilder("@format collatrix 0\n");
         if (source.Length != 0)
         {
             text.Append("@source ").Append(source).Append('\n');
         }
 
-        text.Append("@levels 3\n@unmapped uca ").Append(Hex(ModelWeights.UnmappedBase)).Append('\n');
+        text.Append("@levels 3\n@unmapped uca ").Append(Hex(weights.UnmappedBase)).Append('\n');
         if (model.Discontiguous)
         {
             text.Append("@contractions discontiguous\n");
@@ -50,9 +46,20 @@ internal static class ModelTable
             text.Append(model.PrevowelFollowers is { } followers ? " ; " + Join(followers) : "").Append('\n');
         }
 
+        foreach (var (first, last, primary) in weights.Parts
+            .SelectMany(part => part.Intervals().Select(each => (each.First, each.Last, part.Base))).OrderBy(each => each.First))
+        {
+            text.Append("@implicitweights ").Append(Hex((uint)first)).Append("..").Append(Hex((uint)last)).Append("; ").Append(Hex(primary)).Append('\n');
+        }
+
         uint top = 0;
         foreach (var unit in model.Units.Values)
         {
+            if (weights.IsImplicit(unit))
+            {
+                continue;
+            }
+
             int skip = 0;
             if (unit.IsPrefixContext)
             {

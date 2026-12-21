@@ -15,7 +15,7 @@ internal sealed partial class ModelBuilder
     /// <summary>The engine with the model so far, for what the model predicts.</summary>
     private EngineOrder Predict()
     {
-        var weights = ModelWeights.Assign(Model, _hostOrder, null, new List<string>(), new List<string>());
+        var weights = ModelWeights.Assign(Model, _hostOrder, _options.ImplicitPart, 0, null, new List<string>(), new List<string>());
         return new EngineOrder(ModelTable.Create(Model, weights, ""), _configuration.EngineDecomposition, false, "3");
     }
 
@@ -116,8 +116,18 @@ internal sealed partial class ModelBuilder
 
         if (followers.Exists(set => !set.SetEquals(followers[0])))
         {
+            int at = 0;
+            foreach (string c in candidates)
+            {
+                foreach (int y in followers[at++])
+                {
+                    _prevowelPairs.Add(c + CodePointText.Of(y));
+                }
+            }
+
+            _findings.PrevowelPairs = _prevowelPairs.Count;
             _findings.Notes.Add("5.8: " + candidates.Count + " code points are ordered after the next one, but not all before the same "
-                + "followers, so they are mapped as contractions and not by a directive: " + List(candidates));
+                + "followers, so their " + _prevowelPairs.Count + " pairs are mapped as contractions and not by a directive: " + List(candidates));
             return;
         }
 

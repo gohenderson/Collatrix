@@ -13,10 +13,14 @@ namespace Collatrix.TableGenerator;
 internal sealed partial class ModelBuilder
 {
     private const int SortBatch = 1 << 19;
+    private const int ProbeBatch = 1 << 18;
     private const int MostContractions = 100000;
 
     /// <summary>The pairs with an anchor that 5.2 found to behave unlike their parts.</summary>
     private readonly SortedSet<string> _markedPairs = new(CodePointText.Order);
+
+    /// <summary>The pairs of pre-vowels and followers that no directive can express (section 5.8).</summary>
+    private readonly SortedSet<string> _prevowelPairs = new(CodePointText.Order);
 
     /// <summary>The contractions, in the order they were found.</summary>
     public List<Unit> Contractions { get; } = new();
@@ -44,7 +48,7 @@ internal sealed partial class ModelBuilder
             }
         }
 
-        foreach (string pair in _markedPairs)
+        foreach (string pair in _markedPairs.Concat(_prevowelPairs))
         {
             AddCandidate(candidates, Normalize(pair));
         }
@@ -212,14 +216,65 @@ internal sealed partial class ModelBuilder
             : new[] { single };
     }
 
+    /// <summary>The test of 5.7 on candidates, given by what comes before their last code point.</summary>
+    private List<string> Test(SortedDictionary<string, SortedSet<string>> groups) =>
+        Model.Separator.Length != 0 ? TestApart(groups) : TestAmongNeighbours(groups);
+
     /// <summary>
-    /// The test of 5.7 for all candidates that share all but their last code point: the host sorts
-    /// them together, which probes each against its neighbours, along with strings that show where the
-    /// whole group belongs. Where the model would not give the same relations, a candidate is
-    /// compared with its parts kept apart by the separator. (The model may expect a difference even
-    /// then: the separator ends a run of code points that are read backwards.)
+    /// The test of 5.7: each candidate is compared with its parts kept apart by the separator. The
+    /// model may expect a difference even then, because the separator ends a run of code points that
+    /// are read backwards and keeps a pre-vowel where it is; only another answer shows a contraction.
     /// </summary>
-    private List<string> Test(SortedDictionary<string, SortedSet<string>> groups)
+    private List<string> TestApart(SortedDictionary<string, SortedSet<string>> groups)
+    {
+        var engine = Predict();
+        var found = new List<string>();
+        var probes = new List<Probe>();
+        foreach (var (before, lasts) in groups)
+        {
+            foreach (string y in lasts)
+            {
+                // A string that normalization changes never reaches the engine's lookup.
+                if (IsNormalized(before, y) && Model.Segment(before + y) is { Count: > 1 } parts)
+                {
+                    probes.Add(new Probe(before + y, Model.Join(parts)));
+                    _findings.ContractionsTested++;
+                }
+            }
+
+            if (probes.Count >= ProbeBatch)
+            {
+                Examine();
+            }
+        }
+
+        Examine();
+        found.Sort(CodePointText.Order);
+        return found;
+
+        void Examine()
+        {
+            Probe[] asked = probes.ToArray();
+            probes.Clear();
+            _probes.Ask(asked);
+            var isContraction = new bool[asked.Length];
+            Parallel.For(0, asked.Length, i => isContraction[i] = engine.Relate(asked[i].First, asked[i].Second) != Through3(asked[i].Answer));
+            for (int i = 0; i < asked.Length; i++)
+            {
+                if (isContraction[i])
+                {
+                    found.Add(asked[i].First);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The test of 5.7 for a host without a completely ignorable code point, for all candidates that
+    /// share all but their last code point: the host sorts them together, which probes each against
+    /// its neighbours, along with strings that show where the whole group belongs.
+    /// </summary>
+    private List<string> TestAmongNeighbours(SortedDictionary<string, SortedSet<string>> groups)
     {
         var engine = Predict();
         var found = new List<string>();
@@ -245,16 +300,6 @@ internal sealed partial class ModelBuilder
                     {
                         strings.Add(before + y);
                         _findings.ContractionsTested++;
-                        if (Model.Separator.Length != 0)
-                        {
-                            // Its parts kept apart should come out equal. This shows a contraction
-                            // that no neighbour does, one that differs below level 1 only.
-                            string apart = Model.Join(Model.Segment(before + y)!);
-                            if (apart != before + y && others.Add(apart))
-                            {
-                                strings.Add(apart);
-                            }
-                        }
                     }
                 }
 
@@ -273,75 +318,26 @@ internal sealed partial class ModelBuilder
             }
 
             var sorted = _probes.Sort(lists);
-            var suspects = new List<int>?[sorted.Length];
+            var isSuspect = new bool[sorted.Length];
             Parallel.For(0, sorted.Length, i =>
             {
-                for (int at = 1; at < sorted[i].Length; at++)
+                for (int at = 1; at < sorted[i].Length && !isSuspect[i]; at++)
                 {
-                    if (engine.Relate(sorted[i][at - 1].Text, sorted[i][at].Text) != Through3(sorted[i][at].FromPrevious))
-                    {
-                        (suspects[i] ??= new List<int>()).Add(at);
-                    }
+                    isSuspect[i] = engine.Relate(sorted[i][at - 1].Text, sorted[i][at].Text) != Through3(sorted[i][at].FromPrevious);
                 }
             });
 
-            var searches = new List<IEnumerable<Probe>>();
             for (int i = 0; i < sorted.Length; i++)
             {
-                if (suspects[i] is not null)
+                if (isSuspect[i])
                 {
-                    if (Model.Separator.Length != 0)
-                    {
-                        searches.Add(Examine(sorted[i], suspects[i]!, fixedStrings[i], engine, found));
-                    }
-                    else
-                    {
-                        found.AddRange(OutOfPlace(sorted[i], fixedStrings[i], engine));
-                    }
+                    found.AddRange(OutOfPlace(sorted[i], fixedStrings[i], engine));
                 }
             }
-
-            _probes.RunTogether(searches);
         }
 
         found.Sort(CodePointText.Order);
         return found;
-    }
-
-    /// <summary>Follows the strings on both sides of each disagreement as long as they are contractions.</summary>
-    private IEnumerable<Probe> Examine(Ranked[] sorted, List<int> disagreements, HashSet<string> fixedStrings, EngineOrder engine, List<string> found)
-    {
-        var waiting = new Queue<int>();
-        foreach (int at in disagreements)
-        {
-            waiting.Enqueue(at - 1);
-            waiting.Enqueue(at);
-        }
-
-        var seen = new HashSet<int>();
-        while (waiting.TryDequeue(out int index))
-        {
-            if (index < 0 || index >= sorted.Length || !seen.Add(index) || fixedStrings.Contains(sorted[index].Text))
-            {
-                continue;
-            }
-
-            string text = sorted[index].Text;
-            var parts = Model.Segment(text)!;
-            if (parts.Count < 2)
-            {
-                continue;
-            }
-
-            var probe = new Probe(text, Model.Join(parts));
-            yield return probe;
-            if (Through3(probe.Answer) != engine.Relate(probe.First, probe.Second))
-            {
-                found.Add(text);
-                waiting.Enqueue(index - 1);
-                waiting.Enqueue(index + 1);
-            }
-        }
     }
 
     /// <summary>

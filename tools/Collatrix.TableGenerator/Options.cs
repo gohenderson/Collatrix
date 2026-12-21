@@ -21,6 +21,9 @@ internal sealed class Options
     /// <summary>The block size limit P of section 5.7.</summary>
     public int PairBlock = 2000;
 
+    /// <summary>The least number of code points left to the implicit weights together (section 6.4).</summary>
+    public int ImplicitPart = 256;
+
     /// <summary>The number of code points outside the repertoire to check (section 5.11).</summary>
     public int OutsideSample = 1000;
 

@@ -7,79 +7,222 @@ using System.Collections.Generic;
 
 namespace Collatrix.TableGenerator;
 
+/// <summary>A part of the primary order that the engine's implicit weights express (generator SPEC.md section 6.4).</summary>
+/// <param name="Base">The lead primary of its code points.</param>
+/// <param name="Points">Its code points, in ascending order.</param>
+internal sealed record ImplicitPart(uint Base, List<int> Points)
+{
+    /// <summary>The maximal intervals of consecutive code points.</summary>
+    public IEnumerable<(int First, int Last)> Intervals()
+    {
+        for (int i = 0; i < Points.Count;)
+        {
+            int end = i;
+            while (end + 1 < Points.Count && Points[end + 1] == Points[end] + 1)
+            {
+                end++;
+            }
+
+            yield return (Points[i], Points[end]);
+            i = end + 1;
+        }
+    }
+}
+
 /// <summary>The values the generator gives to a model's weight variables (generator SPEC.md section 6).</summary>
 internal sealed class ModelWeights
 {
-    public const uint UnmappedBase = 0xFBC00000;
+    /// <summary>The lower weights that the engine gives to implicit code points (ENGINE 4.5).</summary>
+    private static readonly uint[] ImplicitWeights = { 0, 0, 0x20, 2 };
 
-    /// <summary>Where the primaries start that lie above every implicit weight.</summary>
-    private const uint AboveUnmapped = 0xFC000000;
-
-    private static readonly uint[] Starts = { 0, 0x00100000, 0x10, 4 };
-    private static readonly uint[] Steps = { 0, 0x100, 0x10, 4 };
+    private static readonly Scale[] Narrow = { new(0, 0, 0), new(0x100, 2, 0xFBBF), new(0x10, 0x10, 0xFFFF), new(4, 4, 0xFFFF) };
+    private static readonly Scale[] Wide = { new(0, 0, 0), new(0x100000, 0x100, 0xFBBFFFFF), new(0x100000, 0x100, uint.MaxValue), new(0x100000, 0x100, uint.MaxValue) };
 
     private readonly Dictionary<Atom, uint> _primaries = new();
+    private readonly HashSet<Unit> _implicit = new();
     private readonly uint[]?[] _lower = new uint[4][];
 
     /// <summary>For each level, the defining strings in weight order with their values.</summary>
     private readonly List<(string Defining, uint Value)>[] _given = { new(), new(), new(), new() };
+    private readonly bool[] _isWide = new bool[4];
 
-    /// <summary>The greatest primary below the unmapped base.</summary>
-    public uint LargestPrimary { get; private set; }
+    public uint UnmappedBase => _isWide[1] ? 0xFBC00000 : 0xFBC0;
+
+    /// <summary>The parts whose code points get no mapping, by primary.</summary>
+    public List<ImplicitPart> Parts { get; } = new();
 
     public uint Primary(Atom atom) => _primaries[atom];
+
+    /// <summary>Whether the implicit weights give a unit its elements without a mapping.</summary>
+    public bool IsImplicit(Unit unit) => _implicit.Contains(unit);
 
     public uint Lower(int level, int variable) => _lower[level]![variable];
 
     public int CountOf(int level) => _given[level].Count;
 
+    public int WidthOf(int level) => _isWide[level] ? 32 : 16;
+
     /// <param name="model">The model whose variables get values.</param>
     /// <param name="hostOrder">The place of each defining string in the host's order.</param>
+    /// <param name="leastPart">The least number of code points in an implicit part.</param>
+    /// <param name="primaryWidth">The width of the primaries that the run file asks for, or 0.</param>
     /// <param name="relativeTo">The weights of the base configuration, if there is one.</param>
     /// <param name="conflicts">Receives the probes whose facts contradict one another.</param>
     /// <param name="notes">Receives what section 6 says the report lists.</param>
     public static ModelWeights Assign(
         Model model,
         IReadOnlyDictionary<string, int> hostOrder,
+        int leastPart,
+        int primaryWidth,
         ModelWeights? relativeTo,
         List<string> conflicts,
         List<string> notes)
     {
         var weights = new ModelWeights();
-        int below = model.Atoms.Count - model.AtomsAbove;
-        var primaries = weights.Number(1, model.Atoms.GetRange(0, below).ConvertAll(atom => atom.Defining), relativeTo, UnmappedBase, notes);
-        for (int i = 0; i < model.Atoms.Count; i++)
+        var common = model.Units.TryGetValue(model.Anchor, out var anchor) && anchor.Elements.Length != 0 ? anchor.Elements[0] : new Element(null, -1, -1);
+        var orders = new WeightOrder?[]
         {
-            weights._primaries.Add(model.Atoms[i], i < below ? primaries[i] : AboveUnmapped + ((uint)(i - below) * Steps[1]));
-            weights.LargestPrimary = Math.Max(weights.LargestPrimary, i < below ? primaries[i] : 0);
+            null, null,
+            model.Variables[2]!.Arrange(common.Secondary, hostOrder, conflicts),
+            model.Variables[3]!.Arrange(common.Tertiary, hostOrder, conflicts),
+        };
+        var runs = weights.Divide(model, orders, leastPart);
+        for (int level = 2; level <= 3 && runs.Count != 0; level++)
+        {
+            if (orders[level]!.Common >= ImplicitWeights[level])
+            {
+                notes.Add("6.2: " + orders[level]!.Common + " weights of level " + level
+                    + " lie below the common one, which leaves no room for them, so there are no implicit ranges");
+                runs.Clear();
+            }
         }
 
+        weights.NumberPrimaries(model, runs, primaryWidth, relativeTo, notes);
         for (int level = 2; level <= 3; level++)
         {
-            var variables = model.Variables[level]!;
-            var arranged = variables.Arrange(hostOrder, conflicts);
-            uint[] values = weights.Number(level, arranged.ConvertAll(variables.DefiningOf), relativeTo, uint.MaxValue, notes);
-            uint[] byVariable = new uint[variables.Count];
-            for (int i = 0; i < arranged.Count; i++)
-            {
-                byVariable[arranged[i]] = values[i];
-            }
-
-            for (int variable = 0; variable < byVariable.Length; variable++)
-            {
-                byVariable[variable] = byVariable[variables.Find(variable)];
-            }
-
-            weights._lower[level] = byVariable;
+            var order = orders[level]!;
+            uint[] values = weights.Number(level, order.Defining, runs.Count != 0 ? order.Common : -1, 0, relativeTo, notes);
+            weights._lower[level] = Array.ConvertAll(order.Places, place => values[place]);
         }
 
         return weights;
     }
 
-    private uint[] Number(int level, List<string> defining, ModelWeights? relativeTo, uint limit, List<string> notes)
+    /// <summary>
+    /// The implicit parts of section 6.4, as lists of atoms with their code points. An atom can be in
+    /// one when its only use is as the primary of one code point with the common weights.
+    /// </summary>
+    private List<List<(Atom Atom, Unit Unit)>> Divide(Model model, WeightOrder?[] orders, int leastPart)
     {
-        uint[] values = (relativeTo is null ? null : NumberFromBase(level, defining, relativeTo._given[level], limit, notes))
-            ?? NumberAlone(level, defining.Count, limit, notes);
+        var plain = new Dictionary<Atom, Unit>();
+        var used = new HashSet<Atom>();
+        var shared = new HashSet<Atom>();
+        foreach (var unit in model.Units.Values)
+        {
+            foreach (var each in unit.Elements)
+            {
+                if (each.Primary is { } primary && !used.Add(primary))
+                {
+                    shared.Add(primary);
+                }
+            }
+
+            if (unit.Elements is [{ Primary: { IsVariable: false } atom } element]
+                && CodePointText.Length(unit.Text) == 1
+                && element.Secondary >= 0 && orders[2]!.Places[element.Secondary] == orders[2]!.Common
+                && element.Tertiary >= 0 && orders[3]!.Places[element.Tertiary] == orders[3]!.Common
+                && model.Prevowels?.Contains(unit.FirstCodePoint) != true)
+            {
+                plain[atom] = unit;
+            }
+        }
+
+        var parts = new List<List<(Atom, Unit)>>();
+        var part = new List<(Atom Atom, Unit Unit)>();
+        for (int i = 0; i <= model.Atoms.Count; i++)
+        {
+            var unit = i < model.Atoms.Count && !shared.Contains(model.Atoms[i]) ? plain.GetValueOrDefault(model.Atoms[i]) : null;
+            if (part.Count != 0
+                && (unit is null
+                    || i == model.Atoms.Count - model.AtomsAbove
+                    || unit.FirstCodePoint <= part[^1].Unit.FirstCodePoint
+                    || unit.FirstCodePoint >= part[0].Unit.FirstCodePoint + 0x8000))
+            {
+                if (part.Count >= leastPart)
+                {
+                    parts.Add(part);
+                }
+
+                part = new List<(Atom, Unit)>();
+            }
+
+            if (unit is not null)
+            {
+                part.Add((model.Atoms[i], unit));
+            }
+        }
+
+        return parts;
+    }
+
+    /// <summary>Gives every atom its primary. An implicit part takes one value, in the place of its first atom.</summary>
+    private void NumberPrimaries(
+        Model model, List<List<(Atom Atom, Unit Unit)>> runs, int primaryWidth, ModelWeights? relativeTo, List<string> notes)
+    {
+        var first = new Dictionary<Atom, List<(Atom Atom, Unit Unit)>>();
+        var later = new HashSet<Atom>();
+        foreach (var run in runs)
+        {
+            first.Add(run[0].Atom, run);
+            for (int i = 1; i < run.Count; i++)
+            {
+                later.Add(run[i].Atom);
+            }
+        }
+
+        var atoms = model.Atoms.FindAll(atom => !later.Contains(atom));
+        int below = atoms.FindIndex(atom => atom.Position >= model.Atoms.Count - model.AtomsAbove);
+        below = below < 0 ? atoms.Count : below;
+        uint[] values = Number(1, atoms.GetRange(0, below).ConvertAll(atom => atom.Defining), -1, atoms.Count - below, relativeTo, notes, primaryWidth);
+
+        // Above the unmapped code points: their leads end below FC00 (FC000000).
+        uint start = _isWide[1] ? 0xFC000000 : 0xFC00;
+        for (int i = 0; i < atoms.Count; i++)
+        {
+            uint value = i < below ? values[i] : start + (uint)(i - below);
+            _primaries.Add(atoms[i], value);
+            if (first.TryGetValue(atoms[i], out var run))
+            {
+                Parts.Add(new ImplicitPart(value, run.ConvertAll(each => each.Unit.FirstCodePoint)));
+                foreach (var (_, unit) in run)
+                {
+                    _implicit.Add(unit);
+                }
+            }
+        }
+    }
+
+    /// <param name="level">The level.</param>
+    /// <param name="defining">The defining strings of its weights, in order.</param>
+    /// <param name="common">The place of the common weight when it must have the value of the implicit weights, or -1.</param>
+    /// <param name="above">How many more primaries there are above the unmapped code points.</param>
+    private uint[] Number(
+        int level, List<string> defining, int common, int above, ModelWeights? relativeTo, List<string> notes, int width = 0)
+    {
+        uint[]? values = null;
+        if (relativeTo is not null)
+        {
+            _isWide[level] = relativeTo._isWide[level];
+            width = level == 1 ? relativeTo.WidthOf(1) : 0;
+            values = NumberFromBase(level, defining, relativeTo._given[level], _isWide[level] ? Wide[level] : Narrow[level], notes);
+            if (values is not null && common >= 0 && values[common] != ImplicitWeights[level])
+            {
+                notes.Add("6.2: level " + level + " is numbered as if it had no base, for the common weight to be that of the implicit ranges");
+                values = null;
+            }
+        }
+
+        values ??= NumberAlone(level, defining.Count, common, above, width, notes);
         for (int i = 0; i < values.Length; i++)
         {
             _given[level].Add((defining[i], values[i]));
@@ -88,33 +231,44 @@ internal sealed class ModelWeights
         return values;
     }
 
-    /// <summary>Section 6.2: evenly spaced values.</summary>
-    private static uint[] NumberAlone(int level, int count, uint limit, List<string> notes)
+    /// <summary>Section 6.2: evenly spaced values, in 16 bits when they fit.</summary>
+    private uint[] NumberAlone(int level, int count, int common, int above, int width, List<string> notes)
     {
-        uint step = Steps[level];
-        ulong room = limit - Starts[level];
-        if (count > 0 && (ulong)(count - 1) * step >= room)
+        foreach (bool isWide in width == 0 ? new[] { false, true } : new[] { width == 32 })
         {
-            step = (uint)((room - 1) / (ulong)(count - 1));
-            notes.Add("level " + level + " uses the step " + step.ToString("X") + ", the largest that fits its " + count + " weights");
-            if (step == 0)
+            var scale = isWide ? Wide[level] : Narrow[level];
+            uint fixedValue = common < 0 ? 0 : ImplicitWeights[level];
+            uint least = common < 0 ? scale.Start : fixedValue;
+
+            // From the common weight on when that is fixed, otherwise from the start.
+            long spaced = Math.Max(0, count - Math.Max(common, 0) - 1);
+            long step = spaced == 0 ? scale.Step : Math.Min(scale.Step, (scale.Limit - least) / spaced);
+            if (step == 0 || above > (isWide ? int.MaxValue : 0x400))
             {
-                throw new ConfigurationFailure("level " + level + " has too many weights for 32 bits");
+                continue;
             }
+
+            if (step != scale.Step)
+            {
+                notes.Add("6.2: level " + level + " uses the step " + step.ToString("X") + ", the largest that fits its " + count + " weights");
+            }
+
+            _isWide[level] = isWide;
+            var values = new uint[count];
+            for (int i = 0; i < count; i++)
+            {
+                values[i] = i < common ? 1 + (uint)(i * (long)(fixedValue - 1) / common) : least + (uint)((i - Math.Max(common, 0)) * step);
+            }
+
+            return values;
         }
 
-        var values = new uint[count];
-        for (int i = 0; i < count; i++)
-        {
-            values[i] = Starts[level] + ((uint)i * step);
-        }
-
-        return values;
+        throw new ConfigurationFailure("6.2: the " + (count + above) + " weights of level " + level + " do not fit in " + (width == 0 ? 32 : width) + " bits");
     }
 
     /// <summary>Section 6.3: the base's values where the order is the same, new ones between them.</summary>
     private static uint[]? NumberFromBase(
-        int level, List<string> defining, List<(string Defining, uint Value)> given, uint limit, List<string> notes)
+        int level, List<string> defining, List<(string Defining, uint Value)> given, Scale scale, List<string> notes)
     {
         var places = new Dictionary<(string, int), int>();
         var uses = new Dictionary<string, int>();
@@ -138,7 +292,7 @@ internal sealed class ModelWeights
         {
             int end = k < kept.Count ? kept[k] : defining.Count;
             int between = end - next;
-            ulong high = k < kept.Count ? given[inBase[end]].Value : Math.Min(limit, low + ((ulong)(between + 1) * Steps[level]));
+            ulong high = k < kept.Count ? given[inBase[end]].Value : Math.Min(scale.Limit + 1UL, low + ((ulong)(between + 1) * scale.Step));
             if (high - low <= (ulong)between)
             {
                 notes.Add("level " + level + " has no room between two weights of the base and is numbered as if it had none");
@@ -166,6 +320,9 @@ internal sealed class ModelWeights
         uses[defining] = use + 1;
         return use;
     }
+
+    /// <summary>The START, the STEP and the greatest value of a level at one width.</summary>
+    private readonly record struct Scale(uint Start, uint Step, uint Limit);
 }
 
 /// <summary>What two orders of the same things have in common.</summary>

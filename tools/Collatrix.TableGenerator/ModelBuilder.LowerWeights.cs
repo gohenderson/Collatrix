@@ -327,6 +327,10 @@ internal sealed partial class ModelBuilder
         }
 
         Model.Add(mark);
+        if (search.Last.EqualThrough(2))
+        {
+            Remember(Model.Spread(new List<Unit> { anchor[0], mark }), Model.Spread(new List<Unit>(search.Pieces)), search.Last);
+        }
     }
 
     /// <summary>Models the members of one class one after another, in the host's order.</summary>

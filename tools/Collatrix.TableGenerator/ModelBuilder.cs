@@ -14,7 +14,6 @@ namespace Collatrix.TableGenerator;
 /// </summary>
 internal sealed partial class ModelBuilder
 {
-    private const string PreferredSeparator = "\u034F";
     private const string SinglesStep = "5.6 (singles)";
 
     private readonly Configuration _configuration;
@@ -44,9 +43,10 @@ internal sealed partial class ModelBuilder
         _probes = probes;
         _findings = findings;
         Repertoire = configuration.Repertoire ?? unicode.Assigned;
+        Model = new Model { Anchor = configuration.FirstAnchor };
     }
 
-    public Model Model { get; } = new();
+    public Model Model { get; }
 
     public List<int> Repertoire { get; }
 
@@ -171,7 +171,7 @@ internal sealed partial class ModelBuilder
                 string ignorable = CodePointText.Of(points[i]);
                 Model.Add(new Unit { Text = ignorable, FirstLevel = 0, Step = "5.2" });
                 _findings.CompletelyIgnorable++;
-                if (_unicode.ClassOf(points[i]) == 0 && (Model.Separator.Length == 0 || ignorable == PreferredSeparator))
+                if (_unicode.ClassOf(points[i]) == 0 && Model.Separator.Length == 0)
                 {
                     Model.Separator = ignorable;
                 }

@@ -155,6 +155,72 @@ internal static class HandMadeTests
                 + "0E40 0E01 ; [.50.20.2][.53.20.2]\n0E40 0E02 ; [.51.20.2][.53.20.2]\n0EC0 0E81 ; [.60.20.2][.62.20.2]\n0EC0 0E82 ; [.61.20.2][.62.20.2]";
             string folder = Recovers(workshop, new Setup { Table = Table });
             Check.True(TableView.Of(folder).Value("@reorder-prevowels") is null, "there is a directive");
+            Check.True(File.ReadAllText(Path.Combine(folder, "report.txt")).Contains("pre-vowel pairs mapped as contractions: 4\n"), "the report does not count four pairs");
+        });
+
+        check.Test("implicit ranges", () =>
+        {
+            // 4F00 is part of an expansion, 4F10 has a variant, 4F20 is not in the repertoire, 4F30 is out of order.
+            string folder = workshop.Conforming(new Setup
+            {
+                HasShifted = true,
+                Table = Letters + Row(0x4E00, 900, 0x400, 0x4F00, 0x4F10, 0x4F20, 0x4F30)
+                    + "4F00 ; [.500.20.2]\n3220 ; [.10.20.4][.500.20.4]\n4F10 ; [.510.20.2]\n2F00 ; [.510.20.4]\n4F30 ; [.200.20.2]\nFFFD ; [.FFFD.20.2]",
+            });
+            var table = TableView.Of(folder);
+            var ranges = table.Directives.FindAll(each => each.Name == "@implicitweights").ConvertAll(each => each.Value.Split("; "));
+            Check.Equal("4E00..4EFF, 4F11..4F1F, 4F21..4F2F, 4F31..5183", string.Join(", ", ranges.ConvertAll(each => each[0])), "ranges");
+            Check.Equal(2, ranges.Select(each => each[1]).Distinct().Count(), "parts");
+            Check.Equal(ranges[1][1], ranges[3][1], "bases of one part");
+            Check.True(!table.Mappings.ContainsKey("4E01") && table.Mappings.ContainsKey("4F00") && table.Mappings.ContainsKey("4F10"), "the wrong code points are mapped");
+            Check.True(table.Mappings["0061"][0].EndsWith(".0020.0002", StringComparison.Ordinal), "the common weights are not those of the implicit ranges: " + table.Mappings["0061"][0]);
+        });
+
+        check.Test("an implicit part ends 8000 code points after its first", () =>
+        {
+            string folder = workshop.Conforming(new Setup { Table = Letters + Row(0x1FF00, 300, 0x400) + Row(0x27F00, 300, 0x600), More = "  primary-width 32\n" });
+            var ranges = TableView.Of(folder).Directives.FindAll(each => each.Name == "@implicitweights").ConvertAll(each => each.Value.Split("; "));
+            Check.Equal("1FF00..2002B, 27F00..2802B", string.Join(", ", ranges.ConvertAll(each => each[0])), "ranges");
+            Check.True(ranges[0][1] != ranges[1][1], "both parts have the base " + ranges[0][1]);
+            Check.True(Convert.ToUInt32(ranges[0][1], 16) >= 0x100000, "the base " + ranges[0][1] + " is not one of 32 bits");
+        });
+
+        check.Test("no room below the common weight for implicit ranges", () =>
+        {
+            // The implicit weight of level 3 is 2, and two weights lie below that of 0061.
+            string table = (Letters + Row(0x4E00, 300, 0x400)).Replace(".2]", ".9]") + "FF41 ; [.10.20.4]";
+            string folder = workshop.Conforming(new Setup { Table = table });
+            Check.True(!TableView.Of(folder).Directives.Exists(each => each.Name == "@implicitweights"), "there are implicit ranges");
+            Check.True(File.ReadAllText(Path.Combine(folder, "report.txt")).Contains("so there are no implicit ranges"), "the report does not say why");
+        });
+
+        check.Test("a tailoring of a base with implicit ranges", () =>
+        {
+            string root = Letters + Row(0x4E00, 900, 0x400);
+            string folder = workshop.Conforming(
+                new Setup { Id = "root", Table = root },
+                new Setup { Id = "tailored", Table = root.Replace("5000 ; [.600.20.2]", "5000 ; [.11.20.2]"), Base = "root" });
+            var delta = TableView.Of(folder, "tailored", ".delta");
+            Check.Equal("5000", string.Join(", ", delta.Mappings.Keys), "mappings of the delta");
+            Check.Equal("4E00..4FFF, 5001..5183", string.Join(", ", delta.Directives.FindAll(each => each.Name == "@implicitweights").ConvertAll(each => each.Value.Split("; ")[0])), "ranges");
+        });
+
+        check.Test("letters without variants share the common weights", () =>
+        {
+            string folder = Recovers(workshop, new Setup { Table = Letters + "0066 ; [.19.20.2]\n0046 ; [.19.20.8]\nFF46 ; [.19.20.3]" });
+            var table = TableView.Of(folder);
+            string Lower(string lhs) => table.Mappings[lhs][0].TrimStart('.').Split('.', 2)[1];
+            Check.Equal(Lower("0061"), Lower("0065"), "weights of 0061 and 0065");
+            Check.Equal(Lower("0061"), Lower("0066"), "weights of 0061 and 0066");
+            Check.True(Lower("0066") != Lower("FF46") && Lower("FF46") != Lower("0046"), "variants are merged");
+            Check.Equal(3, table.Mappings.Values.SelectMany(each => each).Select(each => each.Split('.')[^1]).Where(each => each.Trim('0').Length != 0).Distinct().Count(), "tertiary weights");
+        });
+
+        check.Test("primary-width", () =>
+        {
+            // FBC0 is what a table without the directive has.
+            Check.Equal(null, TableView.Of(Recovers(workshop, new Setup { Table = Letters, More = "  primary-width 16\n" })).Value("@unmapped"), "@unmapped");
+            Check.Equal("uca FBC00000", TableView.Of(Recovers(workshop, new Setup { Table = Letters, More = "  primary-width 32\n" })).Value("@unmapped"), "@unmapped");
         });
 
         check.Test("variable code points under shifted", () =>
@@ -227,6 +293,10 @@ internal static class HandMadeTests
             Check.Equal(0, workshop.Run("check", folder), "exit code of check\n" + workshop.Output);
         });
     }
+
+    /// <summary>Code points in a row with primaries in a row, but for some.</summary>
+    private static string Row(int first, int count, int primary, params int[] except) => string.Concat(
+        Enumerable.Range(first, count).Except(except).Select(point => point.ToString("X4") + " ; [." + (primary + point - first).ToString("X") + ".20.2]\n"));
 
     private const string Thai =
         "0E01 ; [.50.20.2]\n0E02 ; [.51.20.2]\n0E03 ; [.52.20.2]\n0E40 ; [.53.20.2]\n0E41 ; [.54.20.2]\n";
