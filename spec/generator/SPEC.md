@@ -1,6 +1,6 @@
 # Collation table generator: functional specification
 
-Version 1.2, 2026-12-20. This document is the behavioural specification for a *table generator*:
+Version 1.3, 2026-12-21. This document is the behavioural specification for a *table generator*:
 a program that observes how an existing collator orders strings and writes tables that the
 table-driven collation engine loads. The engine and its table format are specified in
 `spec/SPEC.md` (the *engine specification*, version 1.0, cited below as ENGINE with its section
@@ -122,7 +122,9 @@ before reading the answers. A response is `ok` followed by its fields, or `error
 message.
 
 A *string* on a line is written as code points in hex (either case accepted, upper case
-written), separated by single spaces; the empty string is written as `-`. Two strings in one
+written), separated by single spaces; the empty string is written as `-`. The adapter passes each
+string to the host with its length, never as zero-terminated text, so that every code point it
+can send, U+0000 included, reaches the host as written. Two strings in one
 request are separated by ` ; `.
 
 | Request | Response | Meaning |
@@ -183,6 +185,7 @@ config ID
   corpus PATH
   anchors HEX HEX
   primary-width 16 | 32
+  ignorable HEX
 end
 ```
 
@@ -211,6 +214,8 @@ end
   contraction; the generator checks this and reports a configuration whose anchors fail.
 * `primary-width` (default: section 6.2) forces the width of the table's primaries. A
   configuration with a `base` always has its base's width, and may not set it.
+* `ignorable` (default: section 5.7) names the completely ignorable code point the contraction
+  test puts between parts. It must be completely ignorable (5.2) and of combining class 0.
 
 An unknown key, a missing required key, a repeated key, a `base` that is not an earlier `ID`, or a
 file that cannot be read is an error before any probe is made.
@@ -404,7 +409,8 @@ first level 1, and `y` has first level 1 or 2, in blocks with at most `P` code p
 repertoire (an option, default 2,000); every sequence in the `seeds` file; and the pairs marked in
 5.2.
 
-**Test.** Let `i` be the least completely ignorable code point of combining class 0 (5.2). For a
+**Test.** Let `i` be the run file's `ignorable`, or by default the least completely ignorable code
+point of combining class 0 (5.2) other than U+0000, or U+0000 if it is the only one. For a
 candidate `s = s' y`, where `y` is its last code point, probe `rel(s, s' i y)` at the configuration's
 `verify` level. The ignorable code point keeps `y` from joining `s'`, and changes nothing else, so a
 relation other than `=` (or only `<I`/`>I`) means `s` is a contraction. A host that has no
@@ -489,31 +495,30 @@ string mixes an unmapped code point with marks, and the oracle includes such str
 
 ## 6. Assigning weights
 
-### 6.1 Total order of the variables
+### 6.1 Order of the variables
 
-At each level, the weight variables are put in a total order that agrees with every order fact
-(5.4 at level 1, 5.6 at levels 2 and 3). Where facts leave two variables unordered, the one whose
-*defining string* comes first in the host's order of 5.3 comes first, and between those equal
-there, the one whose defining string has the lesser code point sequence. A variable's defining
-string is the representative of the strings that introduced it. The result depends only on the
-probe results, never on hash order, thread timing or memory addresses.
+At each level, the weight variables are ordered by the order facts (5.4 at level 1, 5.6 at levels 2
+and 3), as ranks (below). A variable's *defining string* is the representative of the strings that
+introduced it. The result depends only on the probe results, never on hash order, thread timing or
+memory addresses.
 
-**Merging what no probe tells apart (must).** Before the order is made total, two variables of one
-level are merged into one when no fact orders them, directly or through others, and every other
-variable that the facts order against one of them is ordered the same way against the other: they
-have the same variables below them and the same above them, in the closure of the facts. Merging
-is repeated until no pair qualifies. A merged variable's defining string is the least of the two.
+**Sharing values (must).** At each level, the variables are numbered by *rank*, not one by one:
+a variable's rank is the length of the longest chain of `<` facts that ends at it (0 for a variable
+with nothing below it), and variables of equal rank share one value. No two variables joined by a
+`<` fact, directly or through others, have the same rank, so every order the host showed is kept;
+variables of equal rank are ones no fact orders against each other. A shared value's defining
+string is the least of its variables'. The order of 6.2 is then the order of ranks.
 
 This matters for the size of sort keys. Section 5.6 gives most letters a level-2 and a level-3
-variable of their own, and the probes then place almost all of them exactly where the common
-variables are. Without merging, each becomes a weight of its own, a level needs more than 16 bits,
-and every key grows. Merging cannot change any order the host showed, because merged variables
-have no fact between them and the same facts towards everything else; the checks of section 9
-cover the rest.
+variable of their own, and no probe orders most of them against the common variables. Numbered one
+by one, each would become a weight of its own, a level would need more than 16 bits, and every key
+would grow. By rank, they share the common value. Two variables that no probe compared come out
+equal rather than in an arbitrary order; neither is observed, and the checks of section 9 test the
+probed pairs and the oracle alike.
 
 ### 6.2 Values
 
-For a configuration without a base, the `i`-th variable of a level (from 0) gets the value
+For a configuration without a base, the variables of rank `i` (6.1) at a level get the value
 `START + i × STEP`. Each level is 16 bits wide when its values fit, and 32 bits otherwise:
 
 | Level | 16 bits: START, STEP, limit | 32 bits: START, STEP, limit |
@@ -560,19 +565,28 @@ size and, by taking up primary values, pushes the primaries past 16 bits. The en
 weights (ENGINE 4.5) give exactly that order without a mapping, so the generator uses them where
 the host's order allows.
 
-**Runs.** An atom *qualifies* when it is a class of one code point; it is not a hidden atom; no
-expansion, contraction or pre-vowel uses its primary; its lower variables are the common ones
-(after merging, 6.1); and it is not variable (5.9). A *run* is a maximal sequence of qualifying
+**Runs.** An atom *qualifies* when its representative's lower variables are the common ones (after
+6.1); it is not a hidden atom; no pre-vowel uses its primary; and it is not variable (5.9). Other
+members of its class, and expansions and contractions that use its primary, do not stop it from
+qualifying (Han radicals and circled ideographs share the primaries of the ideographs they stand
+for). A *run* is a maximal sequence of qualifying
 atoms that are consecutive in the primary order and whose code points increase. Split each run
 again wherever a code point is `8000` or more above the first code point of the current part.
 
 **Parts.** A part with at least 256 code points (an option) is *implicit*. It takes the place of its
 atoms in the primary order as one primary variable, numbered by 6.2 like any other, and that value
 is its base. It is written as one `@implicitweights A..B; BASE` line for each maximal interval of
-consecutive code points in it, in ascending order of `A`, and its code points get no mapping line.
+consecutive code points in it, in ascending order of `A`, and its representatives get no mapping
+line.
 The engine then gives each code point `[BASE.20.2][(cp − first) | 8000]` (ENGINE 4.5), with `first`
 the part's first code point, which orders the part's code points by code point, in the part's
 place. A smaller part is mapped explicitly, atom by atom.
+
+**Other uses of an implicit primary.** Every mapping that uses the primary of a code point `x` in an
+implicit part (another member of `x`'s class, or an expansion or contraction with `x`'s primary
+among its own) writes that primary as the two CEs the engine gives `x`: `[BASE.σ.τ][(x − first) |
+8000.0.0]`, with the mapping's own level-2 and level-3 weights `σ` and `τ` on the first, as
+`allkeys.txt` writes such mappings. Its other CEs are written as usual.
 
 Implicit parts may be anywhere in the primary order, not only at the top: in DUCET the replacement
 character sorts above all of Han, and that does not stop Han from being implicit. The trailing CE's
@@ -819,6 +833,12 @@ These are suggestions, except where marked *must*.
   results are reported for each.
 
 ## Changes
+
+**1.3.** 2.2: adapters pass strings with their length. 3 and 5.7: the contraction test's ignorable
+code point is not U+0000 by default, and the run file can name it. 6.1: variables are numbered by
+rank, so that variables no fact orders share a value (replacing 1.2's merge rule, which merged too
+little to meet the key-size target). 6.4: an atom whose primary is also used by other mappings can
+be implicit; those mappings write it as the two implicit CEs.
 
 **1.2.** 5.7: contractions are tested by putting a completely ignorable code point between the
 parts; the neighbour test, which could compare a contraction with itself, is the fallback. 5.8: when
