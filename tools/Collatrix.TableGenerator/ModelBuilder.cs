@@ -4,6 +4,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Collatrix.TableGenerator;
 
@@ -139,7 +140,14 @@ internal sealed partial class ModelBuilder
     /// <summary>Section 5.2.</summary>
     private void FindIgnorables()
     {
+        int named = _configuration.Ignorable;
+        if (named >= 0 && _unicode.ClassOf(named) != 0)
+        {
+            throw new ConfigurationFailure("3: the ignorable code point " + CodePointText.Hex(CodePointText.Of(named)) + " is not of combining class 0");
+        }
+
         var points = new List<int>(FirstLevels.Keys);
+        var separators = new SortedSet<int>();
         var probes = new Probe[points.Count * 4];
         for (int i = 0; i < points.Count; i++)
         {
@@ -171,13 +179,21 @@ internal sealed partial class ModelBuilder
                 string ignorable = CodePointText.Of(points[i]);
                 Model.Add(new Unit { Text = ignorable, FirstLevel = 0, Step = "5.2" });
                 _findings.CompletelyIgnorable++;
-                if (_unicode.ClassOf(points[i]) == 0 && Model.Separator.Length == 0)
+                if (_unicode.ClassOf(points[i]) == 0)
                 {
-                    Model.Separator = ignorable;
+                    separators.Add(points[i]);
                 }
             }
         }
 
+        // Section 5.7: U+0000 only when it is the only one, since a host may end text at it.
+        if (named >= 0 && !separators.Contains(named))
+        {
+            throw new ConfigurationFailure("3: the ignorable code point " + CodePointText.Hex(CodePointText.Of(named)) + " is not completely ignorable");
+        }
+
+        int separator = named >= 0 ? named : separators.FirstOrDefault(point => point != 0, separators.Count != 0 ? 0 : -1);
+        Model.Separator = separator < 0 ? "" : CodePointText.Of(separator);
         if (Model.Separator.Length != 0)
         {
             // A mark that contracts with an anchor would pass for a letter. Kept apart from the

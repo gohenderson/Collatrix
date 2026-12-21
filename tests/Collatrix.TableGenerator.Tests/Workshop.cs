@@ -141,7 +141,18 @@ internal sealed class Workshop : IDisposable
     public static string Shorten(string path) =>
         File.Exists(path) ? string.Join('\n', File.ReadLines(path).SkipWhile(line => !line.StartsWith("Configuration")).Take(70)) : "no report";
 
-    public void Dispose() => Directory.Delete(_folder, true);
+    /// <summary>With KEEP_RUNS set, the folders stay, for looking into a failure.</summary>
+    public void Dispose()
+    {
+        if (Environment.GetEnvironmentVariable("KEEP_RUNS") is null)
+        {
+            Directory.Delete(_folder, true);
+        }
+        else
+        {
+            Console.WriteLine("runs kept in " + _folder);
+        }
+    }
 }
 
 /// <summary>A table file taken apart, to look at what the generator wrote.</summary>

@@ -160,7 +160,8 @@ internal static class HandMadeTests
 
         check.Test("implicit ranges", () =>
         {
-            // 4F00 is part of an expansion, 4F10 has a variant, 4F20 is not in the repertoire, 4F30 is out of order.
+            // 4F00 is part of an expansion, 4F10 has a variant with a lesser code point, 4F20 is not in the
+            // repertoire, 4F30 is out of order. Only the last two leave gaps.
             string folder = workshop.Conforming(new Setup
             {
                 HasShifted = true,
@@ -169,10 +170,13 @@ internal static class HandMadeTests
             });
             var table = TableView.Of(folder);
             var ranges = table.Directives.FindAll(each => each.Name == "@implicitweights").ConvertAll(each => each.Value.Split("; "));
-            Check.Equal("4E00..4EFF, 4F11..4F1F, 4F21..4F2F, 4F31..5183", string.Join(", ", ranges.ConvertAll(each => each[0])), "ranges");
-            Check.Equal(2, ranges.Select(each => each[1]).Distinct().Count(), "parts");
-            Check.Equal(ranges[1][1], ranges[3][1], "bases of one part");
-            Check.True(!table.Mappings.ContainsKey("4E01") && table.Mappings.ContainsKey("4F00") && table.Mappings.ContainsKey("4F10"), "the wrong code points are mapped");
+            Check.Equal("4E00..4F1F, 4F21..4F2F, 4F31..5183", string.Join(", ", ranges.ConvertAll(each => each[0])), "ranges");
+            Check.Equal(1, ranges.Select(each => each[1]).Distinct().Count(), "parts");
+            Check.True(!table.Mappings.ContainsKey("4E01") && !table.Mappings.ContainsKey("4F00") && !table.Mappings.ContainsKey("4F10"), "the wrong code points are mapped");
+            string base_ = ranges[0][1];
+            Check.Equal("." + base_ + ".0020.0006 .8110.0000.0000", string.Join(" ", table.Mappings["2F00"]), "2F00, a variant of 4F10");
+            string written = string.Join(" ", table.Mappings["3220"]);
+            Check.True(written.Contains(" ." + base_ + ".0020.") && written.EndsWith(" .8100.0000.0000", StringComparison.Ordinal), "3220, which uses the primary of 4F00: " + written);
             Check.True(table.Mappings["0061"][0].EndsWith(".0020.0002", StringComparison.Ordinal), "the common weights are not those of the implicit ranges: " + table.Mappings["0061"][0]);
         });
 
@@ -187,22 +191,41 @@ internal static class HandMadeTests
 
         check.Test("no room below the common weight for implicit ranges", () =>
         {
-            // The implicit weight of level 3 is 2, and two weights lie below that of 0061.
-            string table = (Letters + Row(0x4E00, 300, 0x400)).Replace(".2]", ".9]") + "FF41 ; [.10.20.4]";
+            // The implicit weight of level 3 is 2, which leaves room for one value below it, and two
+            // weights lie below that of 0061.
+            string table = (Letters + Row(0x4E00, 300, 0x400)).Replace(".2]", ".9]") + "FF41 ; [.10.20.4]\n24D0 ; [.10.20.3]";
             string folder = workshop.Conforming(new Setup { Table = table });
             Check.True(!TableView.Of(folder).Directives.Exists(each => each.Name == "@implicitweights"), "there are implicit ranges");
             Check.True(File.ReadAllText(Path.Combine(folder, "report.txt")).Contains("so there are no implicit ranges"), "the report does not say why");
         });
 
+        check.Test("by rank, a variant below the common weight takes the letters that no fact orders", () =>
+        {
+            // As 6.1 says: the ideographs have nothing below them at level 3, so they have rank 0,
+            // with FF41 and not with 0061, and none of them qualifies for 6.4.
+            string table = (Letters + Row(0x4E00, 300, 0x400)).Replace(".2]", ".9]") + "FF41 ; [.10.20.4]";
+            var view = TableView.Of(workshop.Conforming(new Setup { Table = table }));
+            Check.True(!view.Directives.Exists(each => each.Name == "@implicitweights"), "there are implicit ranges");
+            Check.Equal(view.Mappings["FF41"][0].Split('.')[^1], view.Mappings["4E00"][0].Split('.')[^1], "tertiary weights of FF41 and 4E00");
+        });
+
+        check.Test("letters in code point order join an implicit part", () =>
+        {
+            // 0061 to 006F come before the ideographs and within 8000 of 4E00, so 6.4 puts them in its part.
+            var table = TableView.Of(workshop.Conforming(new Setup { Table = Letters + Row(0x4E00, 300, 0x400) }));
+            Check.True(!table.Mappings.ContainsKey("0061") && table.Mappings.ContainsKey("0041"), "0061 is mapped, or 0041 is not");
+        });
+
         check.Test("a tailoring of a base with implicit ranges", () =>
         {
-            string root = Letters + Row(0x4E00, 900, 0x400);
+            // From 20000 on, so that the letters, whose code points also increase, are not in the part.
+            string root = Letters + Row(0x20000, 900, 0x400);
             string folder = workshop.Conforming(
                 new Setup { Id = "root", Table = root },
-                new Setup { Id = "tailored", Table = root.Replace("5000 ; [.600.20.2]", "5000 ; [.11.20.2]"), Base = "root" });
+                new Setup { Id = "tailored", Table = root.Replace("20200 ; [.600.20.2]", "20200 ; [.11.20.2]"), Base = "root" });
             var delta = TableView.Of(folder, "tailored", ".delta");
-            Check.Equal("5000", string.Join(", ", delta.Mappings.Keys), "mappings of the delta");
-            Check.Equal("4E00..4FFF, 5001..5183", string.Join(", ", delta.Directives.FindAll(each => each.Name == "@implicitweights").ConvertAll(each => each.Value.Split("; ")[0])), "ranges");
+            Check.Equal("20200", string.Join(", ", delta.Mappings.Keys), "mappings of the delta");
+            Check.Equal("20000..201FF, 20201..20383", string.Join(", ", delta.Directives.FindAll(each => each.Name == "@implicitweights").ConvertAll(each => each.Value.Split("; ")[0])), "ranges");
         });
 
         check.Test("letters without variants share the common weights", () =>
@@ -214,6 +237,33 @@ internal static class HandMadeTests
             Check.Equal(Lower("0061"), Lower("0066"), "weights of 0061 and 0066");
             Check.True(Lower("0066") != Lower("FF46") && Lower("FF46") != Lower("0046"), "variants are merged");
             Check.Equal(3, table.Mappings.Values.SelectMany(each => each).Select(each => each.Split('.')[^1]).Where(each => each.Trim('0').Length != 0).Distinct().Count(), "tertiary weights");
+        });
+
+        check.Test("the ignorable code point of the contraction test", () =>
+        {
+            string Used(string table, string more = "")
+            {
+                string report = File.ReadAllText(Path.Combine(Recovers(workshop, new Setup { Table = table, More = more }), "report.txt"));
+                return report.Substring(report.IndexOf("kept apart by ", StringComparison.Ordinal) + 14, 4);
+            }
+
+            string both = Letters + "0000 ; [.0.0.0]\n0001 ; [.0.0.0]\n";
+            Check.Equal("0001", Used(both), "with 0000 and others");
+            Check.Equal("0000", Used(Solid + "0000 ; [.0.0.0]\n"), "with 0000 alone");
+            Check.Equal("034F", Used(both, "  ignorable 034F\n"), "named");
+            foreach (var (point, reason) in new[] { ("0302", "is not of combining class 0"), ("0062", "is not completely ignorable") })
+            {
+                string run = workshop.Prepare(new Setup { Table = both + "0302 ; [.0.0.0]", More = "  ignorable " + point + "\n" });
+                string folder = workshop.NewFolder();
+                Check.Equal(1, workshop.Generate(run, folder, workshop.AdapterFor(run)), "exit code for " + point);
+                Check.True(File.ReadAllText(Path.Combine(folder, "report.txt")).Contains(reason), point + " is not reported as one that " + reason);
+            }
+        });
+
+        check.Test("U+0000 reaches the host", () =>
+        {
+            var table = TableView.Of(Recovers(workshop, new Setup { Table = Letters + "0000 ; [.11.20.2]" }));
+            Check.True(table.Mappings["0000"][0].Split('.')[1] != "0000", "0000 has no primary");
         });
 
         check.Test("primary-width", () =>

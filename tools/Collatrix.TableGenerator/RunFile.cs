@@ -23,6 +23,9 @@ internal sealed class Configuration
 
     /// <summary>The width of the primaries, or 0 for what section 6.2 chooses.</summary>
     public int PrimaryWidth;
+
+    /// <summary>The completely ignorable code point that the contraction test puts between parts, or -1 for the default of 5.7.</summary>
+    public int Ignorable = -1;
     public List<int>? Repertoire;
     public List<string> Seeds = new();
     public List<string> Corpus = new();
@@ -170,6 +173,9 @@ internal sealed class RunFile
 
                 configuration.FirstAnchor = CodePointText.Of(ParsePoint(anchors[0], _path, line));
                 configuration.SecondAnchor = CodePointText.Of(ParsePoint(anchors[1], _path, line));
+                break;
+            case "ignorable":
+                configuration.Ignorable = ParsePoint(value, _path, line);
                 break;
             case "primary-width":
                 configuration.PrimaryWidth = value switch

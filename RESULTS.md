@@ -79,7 +79,7 @@ decomposition None, with marks                     6.6 ns     18081 us    272043
 
 ## Table generator
 
-Version 1.2 of the generator specification, run on 2026-12-20 on the same kind of machine, with .NET
+Version 1.3 of the generator specification, run on 2026-12-21 on the same kind of machine, with .NET
 11.0.0 and the default of four adapter processes unless stated. Only simulated hosts have been observed;
 no real host has been run.
 
@@ -97,24 +97,26 @@ no real host has been run.
 | `CollationTest_SHIFTED_SHORT.txt` | 196,497 pairs, 0 out of order | 30 out of order |
 | Report | conforming | not conforming |
 
-The run with seeds made 23,147,739 probes in 90 s. Its folder takes 770 MB, nearly all of it probe logs.
+The run with seeds made 23,147,739 probes in 109 s. Its folder takes 770 MB, nearly all of it probe logs.
 DUCET has 939 contractions; those not found have a part with a canonical decomposition, and no check or
 conformance file shows a difference without them. The disagreements without seeds are about Tibetan vowel
 signs (0F77, 0F79 and the contractions of 0FB2 and 0FB3).
 
-The size of the table, with what version 1.1 gave:
+The size of the table by version:
 
-| | 1.1 | 1.2 |
-|---|---|---|
-| Primaries | 32 bits | 28,103 in 16 bits |
-| Weights of level 2 / level 3 | | 261 / 16, in 16 bits |
-| Code points in implicit ranges | 0 | 100,426, in 37 parts and 84 lines |
-| Table | 4.3 MB | 1.0 MB |
-| Key bytes, the benchmark's ASCII words (41.4 with the supplied table) | 97.7 | 41.4 |
-| Key bytes, the benchmark's paths (246.1 with the supplied table) | 589.1 | 246.1 |
+| | 1.1 | 1.2 | 1.3 |
+|---|---|---|---|
+| Primaries | 32 bits | 28,103 in 16 bits | 16,155 in 16 bits |
+| Weights of level 2 / level 3 | | 261 / 16, in 16 bits | 261 / 16, in 16 bits |
+| Code points in implicit ranges | 0 | 100,426 | 112,355, in 18 parts and 75 lines |
+| Table | 4.3 MB | 1.0 MB | 715 KB |
+| Key bytes, the benchmark's ASCII words (41.4 with the supplied table) | 97.7 | 41.4 | 41.4 |
+| Key bytes, the benchmark's Han words (56.3 with the supplied table) | | 41.4 | 56.3 |
+| Key bytes, the benchmark's paths (246.1 with the supplied table) | 589.1 | 246.1 | 246.1 |
 
-Keys are as long as the supplied table's, where 11.2 allows 10% more. Of the 97,668 unified ideographs,
-86,383 are in implicit ranges; DECISIONS.md says why the others are not.
+Keys are as long as the supplied table's in every corpus of the benchmark, where 11.2 allows 10% more. All
+97,668 unified ideographs are in implicit ranges. Han words now have the supplied table's two elements per
+ideograph, where 1.2 gave most of them one.
 
 The run was repeated with two adapter processes instead of four: table, oracles and probe log were the
 same byte for byte.
@@ -122,9 +124,13 @@ same byte for byte.
 Beyond section 11.2, the generated table and the supplied one were compared at each strength on 18 million
 pairs of random strings that the generator had not probed, plain and shifted. No pair differed.
 
+A host that is DUCET with uppercase before lowercase (every tertiary 0008 made 0001) is also conforming,
+but by the ranks of 6.1 its table has 32-bit primaries and no implicit ranges: 3.9 MB, and keys of 58.3
+bytes for ASCII words where the host's own table has 41.4. DECISIONS.md has the comparison.
+
 ### The other results
 
-All 55 tests of `tests/Collatrix.TableGenerator.Tests` pass in 134 s, among them every hand-made
+All 59 tests of `tests/Collatrix.TableGenerator.Tests` pass in 176 s, among them every hand-made
 table, the determinism, comparing and protocol results of 11.2, and the DUCET result.
 
 ### Random hosts

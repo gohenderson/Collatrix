@@ -83,6 +83,10 @@ internal static class ModelTable
                 text.Append(isVariable ? "[*" : "[.").Append(Hex(primary))
                     .Append('.').Append(Hex(element.Secondary < 0 ? 0 : weights.Lower(2, element.Secondary)))
                     .Append('.').Append(Hex(element.Tertiary < 0 ? 0 : weights.Lower(3, element.Tertiary))).Append(']');
+                if (element.Primary is { } implicitAtom && weights.Trail(implicitAtom) is not 0 and uint trail)
+                {
+                    text.Append("[.").Append(Hex(trail)).Append(".0.0]");
+                }
             }
 
             text.Append(unit.Elements.Length == 0 ? "[.0.0.0]\n" : "\n");
