@@ -72,6 +72,7 @@ internal sealed class ModelWeights
 
     /// <param name="model">The model whose variables get values.</param>
     /// <param name="hostOrder">The place of each defining string in the host's order.</param>
+    /// <param name="blocks">The blocks of <c>Blocks.txt</c>, in ascending order; a run stays within one.</param>
     /// <param name="leastPart">The least number of code points in an implicit part.</param>
     /// <param name="primaryWidth">The width of the primaries that the run file asks for, or 0.</param>
     /// <param name="relativeTo">The weights of the base configuration, if there is one.</param>
@@ -80,6 +81,7 @@ internal sealed class ModelWeights
     public static ModelWeights Assign(
         Model model,
         IReadOnlyDictionary<string, int> hostOrder,
+        IReadOnlyList<Block> blocks,
         int leastPart,
         int primaryWidth,
         ModelWeights? relativeTo,
@@ -98,7 +100,7 @@ internal sealed class ModelWeights
         int crowded = Array.FindIndex(orders, order => order is not null && order.Common >= ImplicitWeights[Array.IndexOf(orders, order)]);
         if (crowded < 0)
         {
-            runs = weights.Divide(model, orders, leastPart);
+            runs = weights.Divide(model, orders, blocks, leastPart);
         }
         else
         {
@@ -118,12 +120,11 @@ internal sealed class ModelWeights
     }
 
     /// <summary>
-    /// The implicit parts of section 6.4, as lists of atoms with the code point that the implicit
-    /// weights stand for. That is the least member of the atom's class with the atom as its only
-    /// element and the common lower weights, which need not be the representative of the class:
-    /// 2F00 is that of 4E00's class in DUCET. Other strings may use the primary as well.
+    /// The implicit parts of section 6.4, as lists of atoms with their implicit members: the least
+    /// member of the atom's class with the common lower weights. Other strings may use the primary.
+    /// A run stays within one block; a code point outside every block is in none.
     /// </summary>
-    private List<List<(Atom Atom, Unit Unit)>> Divide(Model model, WeightOrder?[] orders, int leastPart)
+    private List<List<(Atom Atom, Unit Unit)>> Divide(Model model, WeightOrder?[] orders, IReadOnlyList<Block> blocks, int leastPart)
     {
         var representatives = new Dictionary<Atom, Unit>();
         var prevowelPrimaries = new HashSet<Atom>();
@@ -160,6 +161,7 @@ internal sealed class ModelWeights
                 && (unit is null
                     || i == model.Atoms.Count - model.AtomsAbove
                     || unit.FirstCodePoint <= part[^1].Unit.FirstCodePoint
+                    || BlockOf(unit.FirstCodePoint) is not { } block || block != BlockOf(part[0].Unit.FirstCodePoint)
                     || unit.FirstCodePoint >= part[0].Unit.FirstCodePoint + 0x8000))
             {
                 if (part.Count >= leastPart)
@@ -177,6 +179,30 @@ internal sealed class ModelWeights
         }
 
         return parts;
+
+        Block? BlockOf(int point)
+        {
+            int low = 0;
+            int high = blocks.Count - 1;
+            while (low <= high)
+            {
+                int middle = (low + high) / 2;
+                if (point < blocks[middle].First)
+                {
+                    high = middle - 1;
+                }
+                else if (point > blocks[middle].Last)
+                {
+                    low = middle + 1;
+                }
+                else
+                {
+                    return blocks[middle];
+                }
+            }
+
+            return null;
+        }
     }
 
     /// <summary>Gives every atom its primary. An implicit part takes one value, in the place of its first atom.</summary>
