@@ -63,7 +63,7 @@ different members.
 
 # Table generator
 
-Where `spec/generator/SPEC.md` (version 1.4) or `TARGET-GENERATOR.md` leaves a choice, reads in two
+Where `spec/generator/SPEC.md` (version 1.5) or `TARGET-GENERATOR.md` leaves a choice, reads in two
 ways, or cannot be followed to the letter. The data that settled each is named; "DUCET" means the
 simulated host with `ducet-15.1.txt`.
 
@@ -103,23 +103,6 @@ simulated host with `ducet-15.1.txt`.
 * **5.11 and 6.2, primaries above the unmapped code points.** DUCET puts FFFD above everything. Atoms
   that the host orders above the code points outside the repertoire get primaries from FC00 on, or
   FC000000 in 32 bits. An implicit part does not reach across that line.
-* **6.1, the order in which variables join the common one.** 1.4 takes them "in the order of their
-  defining strings", without saying which order of strings. Both readings, by code points and by the host's
-  order, let a variable join before one that a fact puts below it, and its facts then push the lower one
-  below the common weight. In DUCET, a tertiary variable of 1F111 (parenthesized A) has its defining
-  string near the start of the host's order, joins first, and lies above 1DE8, which lies above 0062, so
-  `b` and 1,235 other letters end up below the common weight:
-
-  | Joining order | Primaries | Code points in implicit ranges | Table |
-  |---|---|---|---|
-  | by code points | 128,492 in 32 bits | 0 | 3.9 MB |
-  | by the host's order | 128,492 in 32 bits | 0 | 3.9 MB |
-  | as the facts order them, ties by the host's order and then code points | 17,997 in 16 bits | 110,518 | 760 KB |
-
-  The uppercase-first DUCET gives the same three results. The generator takes the last: the topological
-  order of 6.1's sort, whose ties are broken by the defining strings as before. Then nothing joins before
-  a variable below it, and a variable lies below the common weight only where facts put it there, which is
-  what the paragraph of 1.4 says joining is for.
 * **6.1 and 6.2, the room below the common weight** is checked before any atom is tested for 6.4, so that
   the report says why there are no implicit ranges even when no atom would have qualified.
 * **The `ignorable` key.** One that is not of combining class 0 fails the configuration before its first
@@ -153,9 +136,9 @@ simulated host with `ducet-15.1.txt`.
 
 ## Consequences of the specification worth knowing
 
-* **Small blocks of Han.** Since a run stays in one block, Extension D (2B740 to 2B81D, 222 code points) is
-  a part of its own, smaller than 256, and is mapped explicitly. All other unified ideographs are implicit
-  in DUCET, 97,446 of 97,668.
+* **Small blocks fill.** A part that has every repertoire code point of its block is implicit at any size.
+  Where the repertoire is only what a table maps, as in the hand-made hosts, that can be a block of one
+  code point (FFFD); the table is still conforming.
 
 ## What order alone does not tell
 
@@ -165,7 +148,5 @@ weights that lie next to a variable element or in a contraction. The checks find
 
 ## For the next version of the specification
 
-* 6.1 could name the order in which variables join, as above.
-* 6.4 could let a part that fills its block be implicit whatever its size, so that Extension D is.
-* DUCET leaves room for about 14,000 more primaries in 16 bits at STEP 2. A host that tailors many more
+* DUCET leaves room for about 15,200 more primaries in 16 bits at STEP 2. A host that tailors many more
   ideographs apart will use a smaller STEP, which leaves 6.3 less room, or 32 bits.

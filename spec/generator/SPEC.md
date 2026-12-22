@@ -1,6 +1,6 @@
 # Collation table generator: functional specification
 
-Version 1.4, 2026-12-21. This document is the behavioural specification for a *table generator*:
+Version 1.5, 2026-12-22. This document is the behavioural specification for a *table generator*:
 a program that observes how an existing collator orders strings and writes tables that the
 table-driven collation engine loads. The engine and its table format are specified in
 `spec/SPEC.md` (the *engine specification*, version 1.0, cited below as ENGINE with its section
@@ -504,9 +504,14 @@ memory addresses.
 
 **Joining the common variable (must).** At levels 2 and 3, before ranks are counted, each
 variable that no fact orders against the common variable, directly or through others, joins it:
-they become one variable. The variables are taken in the order of their defining strings, and each
-is checked against the common variable as it stands after the ones before have joined, since a
-variable that joins brings its facts with it. So a letter that no probe orders against the common
+they become one variable. The variables are taken in an order that agrees with the facts: a
+variable comes after every variable that a fact puts below it, and variables that no fact orders
+against each other are taken in the order of their defining strings (host order of 5.3, then code
+points). Each is checked against the common variable as it stands after the ones before have
+joined, since a variable that joins brings its facts with it. Because nothing below a variable is
+still waiting when it joins, a joining variable never pulls one that should stay at the common
+weight below it. (Taken in the order of defining strings alone, a tertiary variable of U+1F111
+joins first in DUCET and puts lowercase `b` and 1,235 other letters below the common weight.) So a letter that no probe orders against the common
 weight gets the common weight, whatever lies below the common weight (uppercase, on a host that
 sorts it first).
 
@@ -584,7 +589,8 @@ point is `8000` or more above the first code point of the current part. (Keeping
 stops letters that happen to sort just before a block of ideographs from joining its part, which a
 tailoring of those letters would then break, making its delta large.)
 
-**Parts.** A part with at least 256 code points (an option) is *implicit*. It takes the place of its
+**Parts.** A part with at least 256 code points (an option), or one whose implicit members are
+every repertoire code point of its block, is *implicit*. It takes the place of its
 atoms in the primary order as one primary variable, numbered by 6.2 like any other, and that value
 is its base. It is written as one `@implicitweights A..B; BASE` line for each maximal interval of
 consecutive implicit members' code points in it, in ascending order of `A`, and its implicit
@@ -849,6 +855,10 @@ These are suggestions, except where marked *must*.
   results are reported for each.
 
 ## Changes
+
+**1.5.** 6.1: variables join the common variable in an order that agrees with the facts, ties broken
+by defining strings. 6.4: a part that fills its whole block is implicit whatever its size (Han
+Extension D has 222 code points).
 
 **1.4.** 6.1: at levels 2 and 3, variables that no fact orders against the common variable join it
 before ranks are counted, so that a host with weights below the common one (uppercase first) keeps

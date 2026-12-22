@@ -170,8 +170,9 @@ internal static class HandMadeTests
             });
             var table = TableView.Of(folder);
             var ranges = table.Directives.FindAll(each => each.Name == "@implicitweights").ConvertAll(each => each.Value.Split("; "));
-            Check.Equal("4E00..4F1F, 4F21..4F2F, 4F31..5183", string.Join(", ", ranges.ConvertAll(each => each[0])), "ranges");
-            Check.Equal(1, ranges.Select(each => each[1]).Distinct().Count(), "parts");
+            // FFFD is the only code point of the repertoire in its block, so it fills it (6.4).
+            Check.Equal("4E00..4F1F, 4F21..4F2F, 4F31..5183, FFFD", string.Join(", ", ranges.ConvertAll(each => each[0])), "ranges");
+            Check.Equal(2, ranges.Select(each => each[1]).Distinct().Count(), "parts");
             Check.True(!table.Mappings.ContainsKey("4E01") && !table.Mappings.ContainsKey("4F00") && !table.Mappings.ContainsKey("4F10"), "the wrong code points are mapped");
             string base_ = ranges[0][1];
             Check.Equal("." + base_ + ".0020.0006 .8110.0000.0000", string.Join(" ", table.Mappings["2F00"]), "2F00, a variant of 4F10");
@@ -208,6 +209,17 @@ internal static class HandMadeTests
             Check.Equal("4E00..4F2B", string.Join(", ", view.Directives.FindAll(each => each.Name == "@implicitweights").ConvertAll(each => each.Value.Split("; ")[0])), "ranges");
             Check.True(view.Mappings["0061"][0].EndsWith(".0020.0002", StringComparison.Ordinal), "the common weights of 0061 are " + view.Mappings["0061"][0]);
             Check.True(view.Mappings["FF41"][0].EndsWith(".0020.0001", StringComparison.Ordinal), "FF41 is not below the common weight: " + view.Mappings["FF41"][0]);
+        });
+
+        check.Test("a part that fills its block is implicit at any size", () =>
+        {
+            // Extension D, 2B740 to 2B81D: 222 code points.
+            var whole = TableView.Of(workshop.Conforming(new Setup { Table = Letters + Row(0x2B740, 222, 0x400) }));
+            Check.Equal("2B740..2B81D", string.Join(", ", whole.Directives.FindAll(each => each.Name == "@implicitweights").ConvertAll(each => each.Value.Split("; ")[0])), "ranges");
+
+            // With 2B750 out of order, neither part fills the block, and both are shorter than 256.
+            var broken = TableView.Of(workshop.Conforming(new Setup { Table = Letters + Row(0x2B740, 222, 0x400, 0x2B750) + "2B750 ; [.300.20.2]" }));
+            Check.True(!broken.Directives.Exists(each => each.Name == "@implicitweights"), "there are implicit ranges");
         });
 
         check.Test("a run stays within one block", () =>

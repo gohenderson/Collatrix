@@ -73,7 +73,8 @@ internal sealed class ModelWeights
     /// <param name="model">The model whose variables get values.</param>
     /// <param name="hostOrder">The place of each defining string in the host's order.</param>
     /// <param name="blocks">The blocks of <c>Blocks.txt</c>, in ascending order; a run stays within one.</param>
-    /// <param name="leastPart">The least number of code points in an implicit part.</param>
+    /// <param name="repertoire">The code points of the repertoire; a part that has all of its block's is implicit.</param>
+    /// <param name="leastPart">The least number of code points in an implicit part of any other.</param>
     /// <param name="primaryWidth">The width of the primaries that the run file asks for, or 0.</param>
     /// <param name="relativeTo">The weights of the base configuration, if there is one.</param>
     /// <param name="conflicts">Receives the probes whose facts contradict one another.</param>
@@ -82,6 +83,7 @@ internal sealed class ModelWeights
         Model model,
         IReadOnlyDictionary<string, int> hostOrder,
         IReadOnlyList<Block> blocks,
+        IReadOnlyCollection<int> repertoire,
         int leastPart,
         int primaryWidth,
         ModelWeights? relativeTo,
@@ -100,7 +102,7 @@ internal sealed class ModelWeights
         int crowded = Array.FindIndex(orders, order => order is not null && order.Common >= ImplicitWeights[Array.IndexOf(orders, order)]);
         if (crowded < 0)
         {
-            runs = weights.Divide(model, orders, blocks, leastPart);
+            runs = weights.Divide(model, orders, blocks, repertoire, leastPart);
         }
         else
         {
@@ -122,9 +124,10 @@ internal sealed class ModelWeights
     /// <summary>
     /// The implicit parts of section 6.4, as lists of atoms with their implicit members: the least
     /// member of the atom's class with the common lower weights. Other strings may use the primary.
-    /// A run stays within one block; a code point outside every block is in none.
+    /// A run stays within one block; a code point outside every block is in none. A part is implicit
+    /// when it is long enough, or when it has every code point of the repertoire in its block.
     /// </summary>
-    private List<List<(Atom Atom, Unit Unit)>> Divide(Model model, WeightOrder?[] orders, IReadOnlyList<Block> blocks, int leastPart)
+    private List<List<(Atom Atom, Unit Unit)>> Divide(Model model, WeightOrder?[] orders, IReadOnlyList<Block> blocks, IReadOnlyCollection<int> repertoire, int leastPart)
     {
         var representatives = new Dictionary<Atom, Unit>();
         var prevowelPrimaries = new HashSet<Atom>();
@@ -151,6 +154,15 @@ internal sealed class ModelWeights
 
         bool Qualifies(Atom atom) => atom.Text is not null && !atom.IsVariable && !prevowelPrimaries.Contains(atom);
 
+        var inBlock = new Dictionary<Block, int>();
+        foreach (int point in repertoire)
+        {
+            if (BlockOf(point) is { } block)
+            {
+                inBlock[block] = inBlock.GetValueOrDefault(block) + 1;
+            }
+        }
+
         var parts = new List<List<(Atom, Unit)>>();
         var part = new List<(Atom Atom, Unit Unit)>();
         for (int i = 0; i <= model.Atoms.Count; i++)
@@ -164,7 +176,7 @@ internal sealed class ModelWeights
                     || BlockOf(unit.FirstCodePoint) is not { } block || block != BlockOf(part[0].Unit.FirstCodePoint)
                     || unit.FirstCodePoint >= part[0].Unit.FirstCodePoint + 0x8000))
             {
-                if (part.Count >= leastPart)
+                if (part.Count >= leastPart || part.Count == inBlock[BlockOf(part[0].Unit.FirstCodePoint)!.Value])
                 {
                     parts.Add(part);
                 }
