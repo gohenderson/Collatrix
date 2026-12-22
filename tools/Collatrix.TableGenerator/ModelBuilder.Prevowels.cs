@@ -15,7 +15,7 @@ internal sealed partial class ModelBuilder
     /// <summary>The engine with the model so far, for what the model predicts.</summary>
     private EngineOrder Predict()
     {
-        var weights = ModelWeights.Assign(Model, _hostOrder, _options.ImplicitPart, 0, null, new List<string>(), new List<string>());
+        var weights = ModelWeights.Assign(Model, _hostOrder, _unicode.Blocks, _options.ImplicitPart, 0, null, new List<string>(), new List<string>());
         return new EngineOrder(ModelTable.Create(Model, weights, ""), _configuration.EngineDecomposition, false, "3");
     }
 

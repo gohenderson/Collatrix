@@ -72,7 +72,8 @@ internal sealed class WeightVariables
 
     /// <summary>
     /// Section 6.1: the variables by rank, the length of the longest chain of facts that ends at each.
-    /// Variables of one rank share a value. Facts that contradict others are left out first.
+    /// Variables of one rank share a value. Facts that contradict others are left out first, and the
+    /// variables that no fact orders against the common one join it before ranks are counted.
     /// </summary>
     /// <param name="common">The common variable of the level, or -1 while there is none.</param>
     /// <param name="hostOrder">The place of each defining string in the host's order.</param>
@@ -85,27 +86,102 @@ internal sealed class WeightVariables
             return new WeightOrder(new List<string>(), Array.Empty<int>(), -1);
         }
 
-        var (lower, _) = Neighbours(arranged);
-        var rank = new int[_same.Count];
+        var (lower, higher) = Neighbours(arranged);
+        var stands = new int[_same.Count];
         foreach (int variable in arranged)
         {
-            rank[variable] = lower.TryGetValue(variable, out var below) ? 1 + below.Max(other => rank[other]) : 0;
+            stands[variable] = variable;
         }
 
-        var defining = new string?[arranged.Max(variable => rank[variable]) + 1];
+        if (common >= 0)
+        {
+            // One that joins brings its facts: what lies below or above it now lies below or above the common one.
+            int joined = Find(common);
+            var below = new HashSet<int>();
+            var above = new HashSet<int>();
+            Reach(lower, joined, below);
+            Reach(higher, joined, above);
+            // In the order of the facts, ties broken by the host's order of the defining strings and then
+            // their code points (see Sort): nothing joins before a variable that a fact puts below it.
+            foreach (int variable in arranged)
+            {
+                if (variable != joined && !below.Contains(variable) && !above.Contains(variable))
+                {
+                    stands[variable] = joined;
+                    Reach(lower, variable, below);
+                    Reach(higher, variable, above);
+                }
+            }
+        }
+
+        // Ranks over the joined variables, in an order in which every fact goes upwards.
+        var into = new Dictionary<int, List<int>>();
+        var waiting = new Dictionary<int, int>();
         foreach (int variable in arranged)
         {
-            ref string? kept = ref defining[rank[variable]];
-            kept = kept is null || CodePointText.Compare(_defining[variable], kept) < 0 ? _defining[variable] : kept;
+            waiting.TryAdd(stands[variable], 0);
+        }
+
+        foreach (var (high, lows) in lower)
+        {
+            foreach (int low in lows)
+            {
+                int from = stands[low];
+                int to = stands[high];
+                if (!into.TryGetValue(from, out var next))
+                {
+                    into.Add(from, next = new List<int>());
+                }
+
+                next.Add(to);
+                waiting[to]++;
+            }
+        }
+
+        var rank = new int[_same.Count];
+        var ready = new Queue<int>(arranged.Where(variable => stands[variable] == variable && waiting[variable] == 0));
+        while (ready.TryDequeue(out int at))
+        {
+            foreach (int next in into.GetValueOrDefault(at) ?? new List<int>())
+            {
+                rank[next] = Math.Max(rank[next], rank[at] + 1);
+                if (--waiting[next] == 0)
+                {
+                    ready.Enqueue(next);
+                }
+            }
         }
 
         var places = new int[_same.Count];
         for (int variable = 0; variable < places.Length; variable++)
         {
-            places[variable] = rank[Find(variable)];
+            places[variable] = rank[stands[Find(variable)]];
+        }
+
+        var defining = new string?[arranged.Max(variable => places[variable]) + 1];
+        foreach (int variable in arranged)
+        {
+            ref string? kept = ref defining[places[variable]];
+            kept = kept is null || CodePointText.Compare(_defining[variable], kept) < 0 ? _defining[variable] : kept;
         }
 
         return new WeightOrder(defining.ToList()!, places, common < 0 ? -1 : places[common]);
+    }
+
+    private static void Reach(Dictionary<int, List<int>> next, int from, HashSet<int> reached)
+    {
+        var waiting = new Stack<int>();
+        waiting.Push(from);
+        while (waiting.TryPop(out int at))
+        {
+            foreach (int other in next.GetValueOrDefault(at) ?? new List<int>())
+            {
+                if (reached.Add(other))
+                {
+                    waiting.Push(other);
+                }
+            }
+        }
     }
 
     /// <summary>The variables that facts put below and above each, but for facts that the order had to break.</summary>

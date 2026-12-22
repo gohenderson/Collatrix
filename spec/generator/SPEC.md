@@ -1,6 +1,6 @@
 # Collation table generator: functional specification
 
-Version 1.3, 2026-12-21. This document is the behavioural specification for a *table generator*:
+Version 1.4, 2026-12-21. This document is the behavioural specification for a *table generator*:
 a program that observes how an existing collator orders strings and writes tables that the
 table-driven collation engine loads. The engine and its table format are specified in
 `spec/SPEC.md` (the *engine specification*, version 1.0, cited below as ENGINE with its section
@@ -502,6 +502,14 @@ and 3), as ranks (below). A variable's *defining string* is the representative o
 introduced it. The result depends only on the probe results, never on hash order, thread timing or
 memory addresses.
 
+**Joining the common variable (must).** At levels 2 and 3, before ranks are counted, each
+variable that no fact orders against the common variable, directly or through others, joins it:
+they become one variable. The variables are taken in the order of their defining strings, and each
+is checked against the common variable as it stands after the ones before have joined, since a
+variable that joins brings its facts with it. So a letter that no probe orders against the common
+weight gets the common weight, whatever lies below the common weight (uppercase, on a host that
+sorts it first).
+
 **Sharing values (must).** At each level, the variables are numbered by *rank*, not one by one:
 a variable's rank is the length of the longest chain of `<` facts that ends at it (0 for a variable
 with nothing below it), and variables of equal rank share one value. No two variables joined by a
@@ -565,19 +573,22 @@ size and, by taking up primary values, pushes the primaries past 16 bits. The en
 weights (ENGINE 4.5) give exactly that order without a mapping, so the generator uses them where
 the host's order allows.
 
-**Runs.** An atom *qualifies* when its representative's lower variables are the common ones (after
-6.1); it is not a hidden atom; no pre-vowel uses its primary; and it is not variable (5.9). Other
+**Runs.** An atom's *implicit member* is the least member of its class whose lower variables are
+the common ones (after 6.1). An atom *qualifies* when it has an implicit member; it is not a hidden atom; no pre-vowel uses its primary; and it is not variable (5.9). Other
 members of its class, and expansions and contractions that use its primary, do not stop it from
 qualifying (Han radicals and circled ideographs share the primaries of the ideographs they stand
-for). A *run* is a maximal sequence of qualifying
-atoms that are consecutive in the primary order and whose code points increase. Split each run
-again wherever a code point is `8000` or more above the first code point of the current part.
+for, and a radical can be its class's least member, as U+2F00 is in 4E00's). A *run* is a maximal
+sequence of qualifying atoms that are consecutive in the primary order, whose implicit members'
+code points increase and lie in one block of `Blocks.txt`. Split each run again wherever a code
+point is `8000` or more above the first code point of the current part. (Keeping a run to one block
+stops letters that happen to sort just before a block of ideographs from joining its part, which a
+tailoring of those letters would then break, making its delta large.)
 
 **Parts.** A part with at least 256 code points (an option) is *implicit*. It takes the place of its
 atoms in the primary order as one primary variable, numbered by 6.2 like any other, and that value
 is its base. It is written as one `@implicitweights A..B; BASE` line for each maximal interval of
-consecutive code points in it, in ascending order of `A`, and its representatives get no mapping
-line.
+consecutive implicit members' code points in it, in ascending order of `A`, and its implicit
+members get no mapping line.
 The engine then gives each code point `[BASE.20.2][(cp − first) | 8000]` (ENGINE 4.5), with `first`
 the part's first code point, which orders the part's code points by code point, in the part's
 place. A smaller part is mapped explicitly, atom by atom.
@@ -770,6 +781,11 @@ test fixture: it knows nothing a real adapter does not.
   (informative). The generated table's primaries are 16 bits wide, Han is covered by implicit ranges
   (6.4), and on the engine benchmark's word list its sort keys at default settings average no more
   than 10% longer than those of the supplied DUCET table.
+* **DUCET, uppercase first.** The same with a simulated host whose table is a copy of the
+  supplied one, made by the test, with every tertiary weight `0008` (uppercase) replaced by `0001`,
+  so that uppercase sorts below the common weight: no disagreement, primaries 16 bits wide, Han
+  implicit, and keys no more than 10% longer than those of that host's own table. (`@case-first
+  upper` would not do: it changes every tertiary alike, and DUCET's order stays as it was.)
 * **Hand-made tables.** A simulated host for each of: expansions of two and three primaries; a
   primary that appears only inside an expansion; contractions of two and three code points,
   including one whose two-code-point prefix is not a contraction (found through `seeds`);
@@ -833,6 +849,12 @@ These are suggestions, except where marked *must*.
   results are reported for each.
 
 ## Changes
+
+**1.4.** 6.1: at levels 2 and 3, variables that no fact orders against the common variable join it
+before ranks are counted, so that a host with weights below the common one (uppercase first) keeps
+16-bit primaries and short keys. 6.4: a class's implicit member is its least member with the common
+weights, not its least member; a run stays within one Unicode block. 11.2: an uppercase-first
+DUCET result.
 
 **1.3.** 2.2: adapters pass strings with their length. 3 and 5.7: the contraction test's ignorable
 code point is not U+0000 by default, and the run file can name it. 6.1: variables are numbered by
