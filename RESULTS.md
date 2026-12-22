@@ -79,7 +79,7 @@ decomposition None, with marks                     6.6 ns     18081 us    272043
 
 ## Table generator
 
-Version 1.4 of the generator specification, run on 2026-12-22 on the same kind of machine, with .NET
+Version 1.5 of the generator specification, run on 2026-12-22 on the same kind of machine, with .NET
 11.0.0 and the default of four adapter processes unless stated. Only simulated hosts have been observed;
 no real host has been run.
 
@@ -97,26 +97,27 @@ no real host has been run.
 | `CollationTest_SHIFTED_SHORT.txt` | 196,497 pairs, 0 out of order | 30 out of order |
 | Report | conforming | not conforming |
 
-The run with seeds made 23,147,739 probes in 84 s. Its folder takes 770 MB, nearly all of it probe logs.
+The run with seeds made 23,147,739 probes in 95 s. Its folder takes 770 MB, nearly all of it probe logs.
 DUCET has 939 contractions; those not found have a part with a canonical decomposition, and no check or
 conformance file shows a difference without them. The disagreements without seeds are about Tibetan vowel
 signs (0F77, 0F79 and the contractions of 0FB2 and 0FB3).
 
 The size of the table by version:
 
-| | 1.1 | 1.2 | 1.3 | 1.4 |
-|---|---|---|---|---|
-| Primaries | 32 bits | 28,103 in 16 bits | 16,155 in 16 bits | 17,997 in 16 bits |
-| Weights of level 2 / level 3 | | 261 / 16, in 16 bits | 261 / 16, in 16 bits | 261 / 16, in 16 bits |
-| Code points in implicit ranges | 0 | 100,426 | 112,355 | 110,518, in 23 parts and 29 lines |
-| Table | 4.3 MB | 1.0 MB | 715 KB | 760 KB |
-| Key bytes, the benchmark's ASCII words (41.4 with the supplied table) | 97.7 | 41.4 | 41.4 | 41.4 |
-| Key bytes, the benchmark's Han words (56.3 with the supplied table) | | 41.4 | 56.3 | 56.3 |
-| Key bytes, the benchmark's paths (246.1 with the supplied table) | 589.1 | 246.1 | 246.1 | 246.1 |
+| | 1.1 | 1.2 | 1.3 | 1.4 | 1.5 |
+|---|---|---|---|---|---|
+| Primaries | 32 bits | 28,103 in 16 bits | 16,155 in 16 bits | 17,997 in 16 bits | 16,851 in 16 bits |
+| Weights of level 2 / level 3 | | 261 / 16, in 16 bits | 261 / 16, in 16 bits | 261 / 16, in 16 bits | 261 / 16, in 16 bits |
+| Code points in implicit ranges | 0 | 100,426 | 112,355 | 110,518 | 111,684, in 43 parts and 62 lines |
+| Table | 4.3 MB | 1.0 MB | 715 KB | 760 KB | 733 KB |
+| Key bytes, the benchmark's ASCII words (41.4 with the supplied table) | 97.7 | 41.4 | 41.4 | 41.4 | 41.4 |
+| Key bytes, the benchmark's Han words (56.3 with the supplied table) | | 41.4 | 56.3 | 56.3 | 56.3 |
+| Key bytes, the benchmark's paths (246.1 with the supplied table) | 589.1 | 246.1 | 246.1 | 246.1 | 246.1 |
 
-Keys are as long as the supplied table's in every corpus of the benchmark, where 11.2 allows 10% more. Of
-the 97,668 unified ideographs, 97,446 are in implicit ranges; Extension D is too small a block
-(DECISIONS.md). Since 1.4 keeps runs in one block, the parts are fewer and longer but cover a little less.
+Keys are as long as the supplied table's in every corpus of the benchmark, where 11.2 allows 10% more. All
+97,668 unified ideographs are in implicit ranges. 1.4 kept runs in one block, which left Extension D
+(222 code points) too small for a part; by 1.5 a part that fills its block is implicit at any size,
+which brings in Extension D and 944 code points of other small blocks.
 
 The run was repeated with two adapter processes instead of four: table, oracles and probe log were the
 same byte for byte.
@@ -127,13 +128,13 @@ pairs of random strings that the generator had not probed, plain and shifted. No
 ### DUCET, uppercase first (11.2)
 
 The host is DUCET with every tertiary 0008 made 0001. The generated table is conforming, with primaries in
-16 bits, the same implicit ranges as plain DUCET and a size of 760 KB. Its keys are as long as those of the
+16 bits, the same implicit ranges as plain DUCET. Its keys are as long as those of the
 host's own table in every corpus of the benchmark (41.4 bytes for ASCII words). Under 1.3 the same host
 gave 32-bit primaries, no implicit ranges and 58.3 bytes.
 
 ### The other results
 
-All 60 tests of `tests/Collatrix.TableGenerator.Tests` pass in 226 s, among them every hand-made
+All 61 tests of `tests/Collatrix.TableGenerator.Tests` pass in 253 s, among them every hand-made
 table, the determinism, comparing and protocol results of 11.2, and both DUCET results.
 
 ### Random hosts
