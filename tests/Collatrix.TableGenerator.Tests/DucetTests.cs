@@ -38,9 +38,26 @@ internal static class DucetTests
                 CheckSize(File.ReadAllBytes(Path.Combine(folder, "tables", "ducet.table")), table.Bind(), CollationTable.Load(ducet).Bind());
             }
         });
+
+        check.Test("DUCET, uppercase first", () =>
+        {
+            // Every tertiary 0008 made 0001, so that uppercase lies below the common weight.
+            string ducet = Path.Combine(workshop.Data, "ducet-15.1.txt");
+            string upper = workshop.Write("upper.txt", File.ReadAllText(ducet).Replace(".0008]", ".0001]"));
+            var source = new TableView(File.ReadAllBytes(ducet));
+            string seeds = workshop.Write("upper.seeds", string.Join('\n', source.Mappings.Keys.Where(lhs => lhs.Contains(' '))));
+            string run = workshop.Write("upper.run",
+                "config upper\n  host-tag " + upper + "\n  host-settings decomposition=canonical shifted=off\n  host-settings-shifted decomposition=canonical shifted=on\n"
+                + "  engine-decomposition canonical\n  seeds " + seeds + "\nend\n");
+            string folder = workshop.NewFolder();
+            int code = workshop.Generate(run, folder, workshop.Simulated(upper));
+            Check.True(code == 0, "the table is not conforming\n" + Workshop.Shorten(Path.Combine(folder, "report.txt")));
+            string written = Path.Combine(folder, "tables", "upper.table");
+            CheckSize(File.ReadAllBytes(written), CollationTable.Load(written).Bind(), CollationTable.Load(upper).Bind());
+        });
     }
 
-    /// <summary>The widths, the implicit ranges and the length of sort keys that 11.2 asks for.</summary>
+    /// <summary>The widths, the implicit ranges and the length of sort keys that 11.2 asks for, against the host's own table.</summary>
     private static void CheckSize(byte[] text, BoundTable table, BoundTable ducet)
     {
         var view = new TableView(text);

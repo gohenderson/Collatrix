@@ -182,9 +182,9 @@ internal static class HandMadeTests
 
         check.Test("an implicit part ends 8000 code points after its first", () =>
         {
-            string folder = workshop.Conforming(new Setup { Table = Letters + Row(0x1FF00, 300, 0x400) + Row(0x27F00, 300, 0x600), More = "  primary-width 32\n" });
+            string folder = workshop.Conforming(new Setup { Table = Letters + Row(0x20000, 300, 0x400) + Row(0x28000, 300, 0x600), More = "  primary-width 32\n" });
             var ranges = TableView.Of(folder).Directives.FindAll(each => each.Name == "@implicitweights").ConvertAll(each => each.Value.Split("; "));
-            Check.Equal("1FF00..2002B, 27F00..2802B", string.Join(", ", ranges.ConvertAll(each => each[0])), "ranges");
+            Check.Equal("20000..2012B, 28000..2812B", string.Join(", ", ranges.ConvertAll(each => each[0])), "ranges");
             Check.True(ranges[0][1] != ranges[1][1], "both parts have the base " + ranges[0][1]);
             Check.True(Convert.ToUInt32(ranges[0][1], 16) >= 0x100000, "the base " + ranges[0][1] + " is not one of 32 bits");
         });
@@ -199,21 +199,22 @@ internal static class HandMadeTests
             Check.True(File.ReadAllText(Path.Combine(folder, "report.txt")).Contains("so there are no implicit ranges"), "the report does not say why");
         });
 
-        check.Test("by rank, a variant below the common weight takes the letters that no fact orders", () =>
+        check.Test("letters that no fact orders join the common weight, whatever lies below it", () =>
         {
-            // As 6.1 says: the ideographs have nothing below them at level 3, so they have rank 0,
-            // with FF41 and not with 0061, and none of them qualifies for 6.4.
-            string table = (Letters + Row(0x4E00, 300, 0x400)).Replace(".2]", ".9]") + "FF41 ; [.10.20.4]";
+            // FF41 lies below 0061 at level 3, and uppercase above it. The ideographs are ordered against
+            // neither, so they join the common weight of 0061 and qualify for 6.4.
+            string table = (Letters + Row(0x4E00, 300, 0x400)).Replace(".2]", ".5]") + "FF41 ; [.10.20.4]";
             var view = TableView.Of(workshop.Conforming(new Setup { Table = table }));
-            Check.True(!view.Directives.Exists(each => each.Name == "@implicitweights"), "there are implicit ranges");
-            Check.Equal(view.Mappings["FF41"][0].Split('.')[^1], view.Mappings["4E00"][0].Split('.')[^1], "tertiary weights of FF41 and 4E00");
+            Check.Equal("4E00..4F2B", string.Join(", ", view.Directives.FindAll(each => each.Name == "@implicitweights").ConvertAll(each => each.Value.Split("; ")[0])), "ranges");
+            Check.True(view.Mappings["0061"][0].EndsWith(".0020.0002", StringComparison.Ordinal), "the common weights of 0061 are " + view.Mappings["0061"][0]);
+            Check.True(view.Mappings["FF41"][0].EndsWith(".0020.0001", StringComparison.Ordinal), "FF41 is not below the common weight: " + view.Mappings["FF41"][0]);
         });
 
-        check.Test("letters in code point order join an implicit part", () =>
+        check.Test("a run stays within one block", () =>
         {
-            // 0061 to 006F come before the ideographs and within 8000 of 4E00, so 6.4 puts them in its part.
+            // 0061 to 006F come just before the ideographs in the primary order, with lesser code points.
             var table = TableView.Of(workshop.Conforming(new Setup { Table = Letters + Row(0x4E00, 300, 0x400) }));
-            Check.True(!table.Mappings.ContainsKey("0061") && table.Mappings.ContainsKey("0041"), "0061 is mapped, or 0041 is not");
+            Check.True(table.Mappings.ContainsKey("0061") && !table.Mappings.ContainsKey("4E00"), "0061 is not mapped, or 4E00 is");
         });
 
         check.Test("a tailoring of a base with implicit ranges", () =>
